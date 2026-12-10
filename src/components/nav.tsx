@@ -13,6 +13,7 @@ import {
   CheckSquare,
   DoorOpen,
   Gift,
+  HandPlatter,
   Globe,
   History,
   Home,
@@ -55,6 +56,7 @@ const ICONS = {
   packagePlus: PackagePlus,
   calendar: CalendarRange,
   gift: Gift,
+  handPlatter: HandPlatter,
   check: CheckSquare,
   scale: Scale,
   list: List,
@@ -76,7 +78,9 @@ export function Nav({
   menuLabel: string;
   logoutLabel: string;
 }) {
-  const pathname = usePathname();
+  // Donation receipts are a tab of the Sahbhojan page.
+  const path = usePathname();
+  const pathname = path === "/donations" || path.startsWith("/donations/") ? "/sahbhojan" : path;
   const [open, setOpen] = useState(false);
   // Longest matching prefix wins, so /stock/statement does not also light up /stock.
   const activeHref = items

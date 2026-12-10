@@ -8,6 +8,7 @@ import {
   Carrot,
   CheckCircle2,
   Clock,
+  HandPlatter,
   DoorOpen,
   IndianRupee,
   PackagePlus,
@@ -27,6 +28,8 @@ import { StockBadge } from "@/components/stock-badge";
 import { ChartCard } from "@/components/chart-card";
 import { HeatStrip } from "@/components/heat-strip";
 import { Spinner } from "@/components/ui/spinner";
+import { todayIST } from "@/lib/entry-form";
+import { sahbhojanReminders } from "@/lib/sahbhojan";
 
 const CARDS = [
   { key: "grain", href: "/registers/grain", icon: Wheat, daily: true },
@@ -95,6 +98,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           );
         })}
       </section>
+
+      <Suspense fallback={null}>
+        <SahbhojanCard session={session} numerals={numerals} />
+      </Suspense>
 
       <Card>
         <CardTitle>{t("home.registersTitle")}</CardTitle>
@@ -369,5 +376,41 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         </Link>
       </Card>
     </section>
+  );
+}
+
+/** Sahbhojan reminders at a glance: follow-up calls first (they bring the next meal), then upcoming meals. */
+async function SahbhojanCard({ session, numerals }: { session: Session; numerals: NumeralStyle }) {
+  const t = await getTranslations();
+  const today = todayIST();
+  const r = await sahbhojanReminders(tenantDb(session.clientId), session.institutionId, today);
+  if (!r.upcoming.length && !r.followUps.length && !r.toClose.length) return null;
+  const n = (v: number) => formatNumber(v, { numerals });
+  const lines = [
+    ...r.followUps.map((x) => ({ id: x.id, alert: true, text: t("sahbhojan.followUpLine", { name: x.donorName, meal: t(`sahbhojan.meals.${x.meal}`), date: formatDate(x.date, { numerals }), reason: x.reasonNote || t(`sahbhojan.reasons.${x.reason}`) }) })),
+    ...r.upcoming.map((x) => ({ id: x.id, alert: false, text: t("sahbhojan.upcomingLine", { date: formatDate(x.date, { numerals }), meal: t(`sahbhojan.meals.${x.meal}`), name: x.donorName, reason: x.reasonNote || t(`sahbhojan.reasons.${x.reason}`) }) })),
+  ].slice(0, 5);
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2">
+          <HandPlatter size={20} aria-hidden />
+          {t("sahbhojan.dashboardTitle")}
+        </CardTitle>
+        <Link href="/sahbhojan" className="text-sm font-medium text-primary-800 hover:underline">
+          {t("sahbhojan.dashboardCount", { upcoming: n(r.upcoming.length), calls: n(r.followUps.length), close: n(r.toClose.length) })}
+        </Link>
+      </div>
+      <ul className="space-y-2">
+        {lines.map((l) => (
+          <li key={`${l.alert}-${l.id}`}>
+            <Link href={`/sahbhojan/${l.id}`} className={`block rounded-md border p-2 text-sm hover:bg-primary-50 ${l.alert ? "border-alert-600/40 text-alert-700" : "border-primary-100"}`}>
+              {l.alert && <AlertTriangle size={14} aria-hidden className="mr-1 inline align-baseline" />}
+              {l.text}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

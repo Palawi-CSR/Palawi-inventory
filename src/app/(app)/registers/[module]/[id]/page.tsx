@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
 import { isModuleKey, MODULES } from "@/lib/modules";
 import { canEdit, openingForEntry } from "@/lib/entries";
-import { formatDate, formatDateTime, formatINR, formatNumber } from "@/lib/format";
+import { formatDate, formatDateTime, formatINR, formatNumber, localText } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames } from "@/lib/ui-data";
 import { round } from "@/lib/stock";
@@ -72,7 +72,7 @@ export default async function EntryPage({
       {done === "approved" && <Notice>{t("entries.approved")}</Notice>}
       {done === "rejected" && <Notice>{t("entries.rejected")}</Notice>}
       {done === "unlocked" && <Notice>{t("entries.unlocked")}</Notice>}
-      {entry.status === "REJECTED" && entry.rejectReason && <Notice tone="alert">{t("entries.rejectedBecause", { reason: entry.rejectReason })}</Notice>}
+      {entry.status === "REJECTED" && entry.rejectReason && <Notice tone="alert">{t("entries.rejectedBecause", { reason: localText(entry.rejectReason, locale) })}</Notice>}
 
       <Card className="space-y-2">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
@@ -94,7 +94,7 @@ export default async function EntryPage({
                       ? formatINR(Number(fields[f.name]), { numerals })
                       : f.type === "date"
                         ? formatDate(`${fields[f.name]}T00:00:00Z`, { numerals })
-                        : String(fields[f.name])}
+                        : localText(String(fields[f.name]), locale)}
               </dd>
             </div>
           ))}
@@ -115,11 +115,11 @@ export default async function EntryPage({
           {entry.remarks && (
             <div className="sm:col-span-2">
               <dt className="text-sm text-ink-muted">{t("entries.remarks")}</dt>
-              <dd>{entry.remarks}</dd>
+              <dd>{localText(entry.remarks, locale)}</dd>
             </div>
           )}
         </dl>
-        {entry.overrideReason && <Notice tone="alert">{t("entries.overrideNote", { reason: entry.overrideReason })}</Notice>}
+        {entry.overrideReason && <Notice tone="alert">{t("entries.overrideNote", { reason: localText(entry.overrideReason, locale) })}</Notice>}
       </Card>
 
       {cfg.lineMode !== "none" && (
@@ -143,7 +143,7 @@ export default async function EntryPage({
                   ...(cfg.lineExtras.includes("source") ? [t(`sources.${l.source ?? "purchased"}`)] : []),
                   ...(cfg.lineExtras.includes("rate") ? [l.amount != null ? formatINR(l.amount, { numerals }) : "—"] : []),
                   ...(cfg.lineExtras.includes("acknowledged") ? [l.acknowledged ? `✔ ${t("common.yes")}` : t("common.no")] : []),
-                  ...(cfg.lineExtras.includes("note") || cfg.lineExtras.includes("donorName") ? [[l.donorName, l.note].filter(Boolean).join(" · ") || "—"] : []),
+                  ...(cfg.lineExtras.includes("note") || cfg.lineExtras.includes("donorName") ? [[l.donorName, localText(l.note, locale)].filter(Boolean).join(" · ") || "—"] : []),
                 ],
               };
             })}

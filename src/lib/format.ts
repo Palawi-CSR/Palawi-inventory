@@ -69,6 +69,22 @@ export function maskMobile(mobile: string | null | undefined): string {
   return mobile.length < 6 ? "XXXX" : `${mobile.slice(0, 2)}${"X".repeat(mobile.length - 5)}${mobile.slice(-3)}`;
 }
 
+const DEVANAGARI = /[ऀ-ॿ]/;
+
+/**
+ * Free text written in both languages as "मराठी / English" (one Marathi half, one English half):
+ * shows only the reader's half. Any other text is shown exactly as typed.
+ */
+export function localText(text: string | null | undefined, locale: AppLocale): string {
+  if (!text) return "";
+  const parts = text.split(" / ");
+  if (parts.length !== 2) return text;
+  const [a, b] = parts.map((p) => p.trim());
+  const aMr = DEVANAGARI.test(a);
+  if (!a || !b || aMr === DEVANAGARI.test(b)) return text;
+  return (locale === "mr") === aMr ? a : b;
+}
+
 /**
  * Makes search text literal. Prisma passes `contains` / `startsWith` to MongoDB as a regular expression
  * without escaping, so "(" would crash the query and "." would match anything.

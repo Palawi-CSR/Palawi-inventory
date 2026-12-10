@@ -37,7 +37,7 @@ export function Badge({
     alert: "bg-alert-50 text-alert-700 border-alert-600",
   };
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm font-medium", tones[tone])}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-sm font-medium [overflow-wrap:normal]", tones[tone])}>
       {icon}
       {children}
     </span>

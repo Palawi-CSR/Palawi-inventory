@@ -1,15 +1,17 @@
 // Adds sample records to every register so the app is easy to understand and demonstrate:
 // at least 15 entries per register over the last ~3 weeks, plus sample gate visits and donations.
-// Every sample record is marked "DEMO SAMPLE" (entry remarks, visit extra remark, donation description),
-// stock balances stay consistent (all quantities go through the normal stock ledger), and
-// `--remove` deletes exactly those records again.
+// Stock balances stay consistent (all quantities go through the normal stock ledger). Sample text is written as
+// "मराठी / English" and the app shows the reader's half. The ids of all sample records are kept in the
+// demo_records collection, and `--remove` deletes exactly those records again.
 //
-// Run:    node scripts/demo-data.mts            (add)
-//         node scripts/demo-data.mts --remove   (remove all sample records)
+// Run:    node scripts/demo-data.mts                  (add)
+//         node scripts/demo-data.mts --add-sahbhojan  (add only the sample sahbhojan bookings)
+//         node scripts/demo-data.mts --remove         (remove all sample records)
 import { randomUUID } from "node:crypto";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { linesToMovements, type Line } from "../src/lib/stock.ts";
 import type { ModuleKey } from "../src/lib/modules.ts";
+import { addDays, followUpDateFor, type FollowUpChoice } from "../src/lib/sahbhojan-rules.ts";
 
 try {
   process.loadEnvFile();
@@ -17,38 +19,110 @@ try {
   // .env is optional when variables come from the environment.
 }
 
-// Plain letters and a space only: Prisma sends startsWith to MongoDB as an unescaped regular expression.
-const TAG = "DEMO SAMPLE";
 const prisma = new PrismaClient();
 
 const client = await prisma.client.findUniqueOrThrow({ where: { code: "PALAWI" } });
 const institution = await prisma.institution.findFirstOrThrow({ where: { clientId: client.id, code: "PHP-PANDHARPUR" } });
 const base = { clientId: client.id, institutionId: institution.id };
 
+// The ids of every sample record live in a separate "demo_records" collection (one document per collection),
+// so the records themselves carry no visible marker and removal deletes exactly those ids, nothing else.
+const REGISTRY = "demo_records";
+async function registry(): Promise<Record<string, string[]>> {
+  const r = (await prisma.$runCommandRaw({ find: REGISTRY, filter: {} })) as unknown as { cursor: { firstBatch: { _id: string; ids: string[] }[] } };
+  return Object.fromEntries(r.cursor.firstBatch.map((d) => [d._id, d.ids]));
+}
+
 if (process.argv.includes("--remove")) {
-  // Every candidate is re-checked in code and deleted by id, so a loose database match can never remove real records.
-  const tagged = <T extends { id: string }>(rows: T[], text: (r: T) => string | null) => rows.filter((r) => text(r)?.startsWith(TAG)).map((r) => r.id);
-  const ids = tagged(await prisma.entry.findMany({ where: { ...base, remarks: { startsWith: TAG } }, select: { id: true, remarks: true } }), (r) => r.remarks);
-  const visitIds = tagged(await prisma.visit.findMany({ where: { ...base, extraRemark: { startsWith: TAG } }, select: { id: true, extraRemark: true } }), (r) => r.extraRemark);
-  const donationIds = tagged(await prisma.donation.findMany({ where: { ...base, description: { startsWith: TAG } }, select: { id: true, description: true } }), (r) => r.description);
-  const visitorIds = tagged(await prisma.visitor.findMany({ where: { ...base, key: { startsWith: "demo:" } }, select: { id: true, key: true } }), (r) => (r.key.startsWith("demo:") ? TAG : null));
-  const m = await prisma.stockMovement.deleteMany({ where: { entryId: { in: ids } } });
-  const a = await prisma.auditLog.deleteMany({ where: { clientId: client.id, reason: { equals: TAG } } });
-  const d = await prisma.donation.deleteMany({ where: { id: { in: donationIds } } });
-  const v = await prisma.visit.deleteMany({ where: { id: { in: visitIds } } });
-  const vr = await prisma.visitor.deleteMany({ where: { id: { in: visitorIds } } });
-  const e = await prisma.entry.deleteMany({ where: { id: { in: ids } } });
-  console.log(`Removed ${e.count} entries, ${m.count} stock movements, ${v.count} visits, ${vr.count} visitors, ${d.count} donations, ${a.count} audit rows.`);
+  const reg = await registry();
+  const ids = (name: string) => reg[name] ?? [];
+  const m = await prisma.stockMovement.deleteMany({ where: { entryId: { in: ids("entries") } } });
+  const a = await prisma.auditLog.deleteMany({ where: { id: { in: ids("audit_logs") } } });
+  const d = await prisma.donation.deleteMany({ where: { id: { in: ids("donations") } } });
+  const sb = await prisma.sahbhojan.deleteMany({ where: { id: { in: ids("sahbhojan") } } });
+  const v = await prisma.visit.deleteMany({ where: { id: { in: ids("visits") } } });
+  const vr = await prisma.visitor.deleteMany({ where: { id: { in: ids("visitors") } } });
+  const e = await prisma.entry.deleteMany({ where: { id: { in: ids("entries") } } });
+  if (Object.keys(reg).length) await prisma.$runCommandRaw({ drop: REGISTRY });
+  console.log(`Removed ${e.count} entries, ${m.count} stock movements, ${v.count} visits, ${vr.count} visitors, ${d.count} donations, ${sb.count} sahbhojan, ${a.count} audit rows.`);
   await prisma.$disconnect();
   process.exit(0);
 }
 
-if (await prisma.entry.count({ where: { ...base, remarks: { startsWith: TAG } } })) {
+// Sample sahbhojan bookings around today: last year's meals whose yearly follow-up call is due now, upcoming meals,
+// one meal not yet marked served, one cancelled, and one donor who was called and booked again.
+async function addSahbhojan(): Promise<string[]> {
+  const store = await prisma.user.findFirstOrThrow({ where: { clientId: client.id, role: "STORE_USER", active: true }, orderBy: { createdAt: "asc" } });
+  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const asDate = (d: string) => new Date(`${d}T00:00:00Z`);
+  type S = [name: string, offset: number, reason: string, meal: string, status: string, followUp: FollowUpChoice, outcome?: "BOOKED" | "DECLINED", note?: string];
+  // offset: days from today (negative = past)
+  const SAMPLES: S[] = [
+    ["श्री. सुरेश पाटील", -353, "BIRTHDAY", "DINNER", "SERVED", "YEAR"],
+    ["सौ. मीना कुलकर्णी", -348, "MEMORIAL", "DINNER", "SERVED", "YEAR"],
+    ["श्री. अमोल देशमुख", -345, "WEDDING_ANNIVERSARY", "DINNER", "SERVED", "YEAR"],
+    ["श्री. राजेंद्र शिंदे", -325, "BIRTHDAY", "LUNCH", "SERVED", "YEAR"],
+    ["रोटरी क्लब, पंढरपूर", -395, "FESTIVAL", "DINNER", "SERVED", "YEAR", "DECLINED"],
+    ["सौ. कविता जोशी", -368, "BIRTHDAY", "DINNER", "SERVED", "YEAR", "BOOKED"],
+    ["सौ. कविता जोशी", 3, "BIRTHDAY", "DINNER", "SCHEDULED", "YEAR"],
+    ["श्री. प्रकाश मोरे", 0, "BIRTHDAY", "DINNER", "SCHEDULED", "YEAR"],
+    ["सौ. अंजली पवार", 2, "WEDDING_ANNIVERSARY", "LUNCH", "SCHEDULED", "YEAR"],
+    ["लायन्स क्लब, सोलापूर", 5, "FESTIVAL", "DINNER", "SCHEDULED", "SIX_MONTHS"],
+    ["श्री. संदीप गायकवाड", 14, "MEMORIAL", "DINNER", "SCHEDULED", "YEAR"],
+    ["सौ. शुभांगी माने", 21, "BIRTHDAY", "BREAKFAST", "SCHEDULED", "YEAR"],
+    ["श्री. विजय काळे", -2, "BIRTHDAY", "DINNER", "SCHEDULED", "YEAR"],
+    ["श्री. नितीन जाधव", -6, "OTHER", "DINNER", "CANCELLED", "NONE", undefined, "घरगुती अडचण, पुढच्या महिन्यात देणार / Family reason, will give next month"],
+    ["सौ. पूजा शिंदे", -20, "BIRTHDAY", "DINNER", "SERVED", "SIX_MONTHS"],
+    ["श्री. महेश कुलकर्णी", -85, "OTHER", "LUNCH", "SERVED", "THREE_MONTHS"],
+    ["श्री. आनंद पाटील", -45, "MEMORIAL", "DINNER", "SERVED", "NONE"],
+  ];
+  const ids = SAMPLES.map(() => randomUUID());
+  const rows: Prisma.SahbhojanCreateManyInput[] = SAMPLES.map(([donorName, offset, reason, meal, status, followUp, outcome, note], i) => {
+    const date = addDays(today, offset);
+    const call = status === "CANCELLED" ? null : followUpDateFor(date, followUp);
+    const booked = outcome === "BOOKED";
+    return {
+      id: ids[i],
+      ...base,
+      donorName,
+      mobile: `98220${String(10001 + i).slice(-5)}`,
+      reason,
+      date: asDate(date),
+      meal,
+      status,
+      notes: note ?? null,
+      followUpDate: call ? asDate(call) : null,
+      followUpStatus: call ? (outcome ?? "DUE") : null,
+      followedUpAt: outcome ? asDate(addDays(today, -10)) : null,
+      // The booked-again donor's next meal is the sample right after it.
+      nextId: booked ? ids[i + 1] : null,
+      previousId: i > 0 && SAMPLES[i - 1][6] === "BOOKED" ? ids[i - 1] : null,
+      createdById: store.id,
+      createdByName: store.name,
+      createdAt: asDate(addDays(today, Math.min(offset, 0) - 7)),
+    };
+  });
+  await prisma.sahbhojan.createMany({ data: rows });
+  return ids;
+}
+
+if (process.argv.includes("--add-sahbhojan")) {
+  if ((await registry()).sahbhojan) {
+    console.log("Sample sahbhojan bookings already exist.");
+  } else {
+    const ids = await addSahbhojan();
+    await prisma.$runCommandRaw({ insert: REGISTRY, documents: [{ _id: "sahbhojan", ids }] });
+    console.log(`Added ${ids.length} sahbhojan bookings.`);
+  }
+  await prisma.$disconnect();
+  process.exit(0);
+}
+
+if (Object.keys(await registry()).length) {
   console.log("Sample records already exist. Run with --remove first to recreate them.");
   await prisma.$disconnect();
   process.exit(0);
 }
-
 const admin = await prisma.user.findFirstOrThrow({ where: { clientId: client.id, role: "ADMIN", active: true }, orderBy: { createdAt: "asc" } });
 const store = await prisma.user.findFirstOrThrow({ where: { clientId: client.id, role: "STORE_USER", active: true }, orderBy: { createdAt: "asc" } });
 const items = await prisma.item.findMany({ where: { clientId: client.id, active: true } });
@@ -106,14 +180,14 @@ function add(module: ModuleKey, back: number, opts: { lines?: DemoLine[]; fields
     childCount: opts.childCount ?? null,
     fields: (opts.fields ?? {}) as Prisma.InputJsonValue,
     lines,
-    remarks: `${TAG} ${opts.remarks ?? "नमुना नोंद / Sample record"}`,
+    remarks: opts.remarks ?? "नमुना नोंद / Sample record",
     createdById: author.id,
     createdByName: author.name,
     ...(status === "APPROVED" ? { approvedById: admin.id, approvedByName: admin.name, approvedAt: at(back, 19) } : {}),
     createdAt: created,
   });
-  audits.push({ clientId: client.id, institutionId: institution.id, userId: author.id, action: "create", entity: "Entry", entityId: entryId, newValue: { module }, reason: TAG, createdAt: created });
-  if (status === "APPROVED") audits.push({ clientId: client.id, institutionId: institution.id, userId: admin.id, action: "approve", entity: "Entry", entityId: entryId, reason: TAG, createdAt: at(back, 19) });
+  audits.push({ id: randomUUID(), clientId: client.id, institutionId: institution.id, userId: author.id, action: "create", entity: "Entry", entityId: entryId, newValue: { module }, createdAt: created });
+  if (status === "APPROVED") audits.push({ id: randomUUID(), clientId: client.id, institutionId: institution.id, userId: admin.id, action: "approve", entity: "Entry", entityId: entryId, createdAt: at(back, 19) });
 }
 
 const children = (back: number) => 28 + ((back * 7) % 6); // 28–33 children present
@@ -336,8 +410,9 @@ const counterName = (d: Date) => {
   const y = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
   return { fy: `${y}-${String((y + 1) % 100).padStart(2, "0")}`, name: `receipt:${y}-${String((y + 1) % 100).padStart(2, "0")}` };
 };
-let visitsAdded = 0;
-let donationsAdded = 0;
+const visitIds: string[] = [];
+const visitorIds: string[] = [];
+const donationIds: string[] = [];
 for (const [i, [name, mobile, address, purpose, donationType, amount]] of VISITORS.entries()) {
   const back = 16 - i;
   const pending = back <= 1;
@@ -356,7 +431,7 @@ for (const [i, [name, mobile, address, purpose, donationType, amount]] of VISITO
       address,
       purpose,
       purposeRaw: purpose,
-      extraRemark: `${TAG} नमुना भेट / Sample visit`,
+      extraRemark: "नमुना भेट / Sample visit",
       flags: [],
       status: pending ? "PENDING" : "APPROVED",
       createdById: store.id,
@@ -364,7 +439,8 @@ for (const [i, [name, mobile, address, purpose, donationType, amount]] of VISITO
       createdAt: at(back, 11),
     },
   });
-  visitsAdded++;
+  visitorIds.push(visitor.id);
+  visitIds.push(visit.id);
   if (donationType) {
     let receiptNo: string | null = null;
     if (!pending) {
@@ -378,7 +454,7 @@ for (const [i, [name, mobile, address, purpose, donationType, amount]] of VISITO
     }
     const description =
       donationType === "CASH" ? "रोख देणगी / Cash donation" : donationType === "CLOTH" ? "मुलांचे कपडे २ पिशव्या / Children's clothes, 2 bags" : donationType === "MEAL" ? "मुलांना एक वेळचे जेवण / One meal for the children" : "गहू व तांदूळ / Wheat and rice";
-    await prisma.donation.create({
+    const donation = await prisma.donation.create({
       data: {
         ...base,
         visitId: visit.id,
@@ -387,7 +463,7 @@ for (const [i, [name, mobile, address, purpose, donationType, amount]] of VISITO
         donorMobile: mobile,
         donorAddress: address,
         type: donationType,
-        description: `${TAG} ${description}`,
+        description,
         amount: amount ?? null,
         receiptNo,
         status: pending ? "PENDING" : "APPROVED",
@@ -395,15 +471,27 @@ for (const [i, [name, mobile, address, purpose, donationType, amount]] of VISITO
         createdAt: at(back, 11),
       },
     });
-    donationsAdded++;
+    donationIds.push(donation.id);
   }
 }
 
 await prisma.entry.createMany({ data: entries });
 await prisma.stockMovement.createMany({ data: moves });
 await prisma.auditLog.createMany({ data: audits });
+const sahbhojanIds = await addSahbhojan();
+await prisma.$runCommandRaw({
+  insert: REGISTRY,
+  documents: [
+    { _id: "entries", ids: entries.map((e) => e.id!) },
+    { _id: "audit_logs", ids: audits.map((a) => a.id!) },
+    { _id: "visits", ids: visitIds },
+    { _id: "visitors", ids: visitorIds },
+    { _id: "donations", ids: donationIds },
+    { _id: "sahbhojan", ids: sahbhojanIds },
+  ],
+});
 
 const perModule = new Map<string, number>();
 for (const e of entries) perModule.set(e.module, (perModule.get(e.module) ?? 0) + 1);
-console.log(`Added ${entries.length} register entries (${[...perModule].map(([m, n]) => `${m} ${n}`).join(", ")}), ${moves.length} stock movements, ${visitsAdded} visits, ${donationsAdded} donations.`);
+console.log(`Added ${entries.length} register entries (${[...perModule].map(([m, n]) => `${m} ${n}`).join(", ")}), ${moves.length} stock movements, ${visitIds.length} visits, ${donationIds.length} donations, ${sahbhojanIds.length} sahbhojan bookings.`);
 await prisma.$disconnect();

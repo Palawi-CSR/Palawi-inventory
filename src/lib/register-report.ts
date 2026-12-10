@@ -4,7 +4,7 @@ import { tenantDb } from "./tenant";
 import { MODULES, type ModuleKey } from "./modules";
 import { getBalances } from "./entries";
 import { itemNames, monthRange } from "./ui-data";
-import { formatDate, formatDateTime, formatINR, formatNumber, type AppLocale, type NumeralStyle } from "./format";
+import { formatDate, formatDateTime, formatINR, formatNumber, localText, type AppLocale, type NumeralStyle } from "./format";
 import { round } from "./stock";
 import type { Session } from "./session-token";
 
@@ -37,7 +37,7 @@ export async function registerReport(session: Session, module: ModuleKey, month:
       columns: [t("entries.date"), t("entries.childCount"), ...cfg.header.map((f) => t(`entries.fields.${f.name}`)), t("entries.remarks"), t("entries.createdBy"), t("entries.approval")],
       rows: entries.map((e) => {
         const f = (e.fields ?? {}) as Record<string, unknown>;
-        return [d(e.date), n(e.childCount), ...cfg.header.map((h) => String(f[h.name] ?? "")), e.remarks ?? "", e.createdByName, approval(e)];
+        return [d(e.date), n(e.childCount), ...cfg.header.map((h) => localText(String(f[h.name] ?? ""), locale)), localText(e.remarks, locale), e.createdByName, approval(e)];
       }),
     };
   }
@@ -50,7 +50,7 @@ export async function registerReport(session: Session, module: ModuleKey, month:
         return [
           d(e.date),
           ...cfg.header.map((h) =>
-            f[h.name] == null ? "" : h.type === "select" ? t(`expenseCategories.${f[h.name]}`) : h.name === "total" || h.name === "perHeadRate" ? formatINR(Number(f[h.name]), { numerals }) : String(f[h.name]),
+            f[h.name] == null ? "" : h.type === "select" ? t(`expenseCategories.${f[h.name]}`) : h.name === "total" || h.name === "perHeadRate" ? formatINR(Number(f[h.name]), { numerals }) : localText(String(f[h.name]), locale),
           ),
           e.createdByName,
           approval(e),
@@ -100,7 +100,7 @@ export async function registerReport(session: Session, module: ModuleKey, month:
   const rows: string[][] = [];
   for (const e of entries) {
     const f = (e.fields ?? {}) as Record<string, unknown>;
-    const headVals = [cfg.childCount ? n(e.childCount) : null, ...cfg.header.filter((h) => !h.adminOnly).map((h) => String(f[h.name] ?? ""))].filter((v) => v !== null) as string[];
+    const headVals = [cfg.childCount ? n(e.childCount) : null, ...cfg.header.filter((h) => !h.adminOnly).map((h) => localText(String(f[h.name] ?? ""), locale))].filter((v) => v !== null) as string[];
     applyOthersBefore(e.date, e.createdAt);
     for (const l of e.lines) {
       const open = l.itemId ? running.get(l.itemId) ?? 0 : 0;

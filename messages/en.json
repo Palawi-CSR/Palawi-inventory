@@ -50,7 +50,8 @@
     "visitors": "Visitors",
     "donations": "Donations",
     "imports": "Excel import",
-    "statement": "Monthly stock statement"
+    "statement": "Monthly stock statement",
+    "sahbhojan": "Sahbhojan"
   },
   "modules": {
     "grain": "Grain & Provisions Register",
@@ -172,7 +173,8 @@
       "Item": "Item",
       "Visit": "Gate visit",
       "Donation": "Donation",
-      "ImportBatch": "Excel import"
+      "ImportBatch": "Excel import",
+      "Sahbhojan": "Sahbhojan"
     }
   },
   "settings": {
@@ -604,5 +606,95 @@
   "receipt": {
     "title": "Donation receipt",
     "thanks": "Thank you for your generous donation."
+  },
+  "sahbhojan": {
+    "title": "Sahbhojan",
+    "intro": "Donors who give a meal for the children: bookings, meal reminders and follow-up call reminders.",
+    "add": "Add sahbhojan",
+    "edit": "Edit sahbhojan",
+    "bookAgain": "Book again",
+    "tabs": {
+      "bookings": "Sahbhojan",
+      "receipts": "Donations & receipts"
+    },
+    "donorName": "Donor name",
+    "mobile": "Mobile number",
+    "reason": "Reason",
+    "reasonNote": "Reason details",
+    "reasonNoteHint": "e.g. Son Aarav's 5th birthday",
+    "date": "Sahbhojan date",
+    "meal": "Meal",
+    "notes": "Notes",
+    "followUp": "When to call again",
+    "followUpCustom": "Call on",
+    "followUpOn": "Call: {date}",
+    "noFollowUp": "No follow-up call",
+    "status": "Status",
+    "reasons": {
+      "BIRTHDAY": "Birthday",
+      "WEDDING_ANNIVERSARY": "Wedding anniversary",
+      "MEMORIAL": "Death anniversary / memorial",
+      "FESTIVAL": "Festival",
+      "OTHER": "Other"
+    },
+    "meals": {
+      "BREAKFAST": "Breakfast",
+      "LUNCH": "Lunch",
+      "DINNER": "Dinner"
+    },
+    "statuses": {
+      "SCHEDULED": "Scheduled",
+      "SERVED": "Served",
+      "CANCELLED": "Cancelled"
+    },
+    "followUps": "Follow-up calls",
+    "followUpStatuses": {
+      "DUE": "Call due",
+      "BOOKED": "Booked again",
+      "DECLINED": "Not this time"
+    },
+    "reminders": "Reminders",
+    "noReminders": "No reminders right now.",
+    "upcoming": "Upcoming sahbhojan (next 7 days)",
+    "upcomingLine": "{date} — {meal}: {name} ({reason})",
+    "today": "Today",
+    "toClose": "Was it served? (date has passed)",
+    "followUpLine": "Last time {name} gave {meal} on {date} for {reason}. Ask if they would like to give it this time too.",
+    "overdue": "Overdue since {date}",
+    "dueOn": "Call on {date}",
+    "call": "Call",
+    "whatsapp": "WhatsApp",
+    "waFollowUp": "Hello {name}, last time you gave a meal (sahbhojan) to the children at Palawi on {date} for {reason}. Thank you so much! Would you like to give it this time too?",
+    "waUpcoming": "Hello {name}, a reminder that you are giving {meal} for the children at Palawi on {date}. Thank you!",
+    "markServed": "Served",
+    "markCancelled": "Cancelled",
+    "cancelReason": "Reason for cancelling",
+    "later": "Call later (7 days)",
+    "declined": "Not this time",
+    "callNote": "Call notes (optional)",
+    "history": "All sahbhojan by this donor",
+    "previous": "Booked from an earlier sahbhojan",
+    "next": "Next sahbhojan",
+    "list": "Sahbhojan this month",
+    "none": "No sahbhojan this month.",
+    "saved": "Sahbhojan added.",
+    "updated": "Changes saved.",
+    "served": "Marked as served.",
+    "cancelled": "Sahbhojan cancelled.",
+    "snoozed": "You will be reminded again in 7 days.",
+    "closed": "Call recorded.",
+    "viewOnly": "Sahbhojan is recorded by the store user; admins can view it.",
+    "dashboardTitle": "Sahbhojan reminders",
+    "dashboardCount": "{upcoming} upcoming · {calls} calls · {close} to close",
+    "followUpChoices": {
+      "YEAR": "15 days before the same date next year",
+      "SIX_MONTHS": "After 6 months",
+      "THREE_MONTHS": "After 3 months",
+      "CUSTOM": "On a date I choose",
+      "NONE": "No follow-up call"
+    },
+    "followUpCalls": "Follow-up calls",
+    "lastTime": "Last time",
+    "donorHistoryEmpty": "No earlier sahbhojan."
   }
 }

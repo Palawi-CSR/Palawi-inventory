@@ -38,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
     { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
     { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
-    { href: "/donations", label: t("nav.donations"), icon: "gift", group: stock },
+    { href: "/sahbhojan", label: t("nav.sahbhojan"), icon: "handPlatter", group: stock },
     ...(isAdmin
       ? ([
           { href: "/approvals", label: t("nav.approvals"), icon: "check", group: admin },

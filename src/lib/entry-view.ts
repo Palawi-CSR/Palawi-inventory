@@ -1,23 +1,24 @@
 import "server-only";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { MODULES, type ModuleKey } from "./modules";
-import { formatINR, formatNumber, type NumeralStyle } from "./format";
+import { formatINR, formatNumber, localText, type AppLocale, type NumeralStyle } from "./format";
 
 type Names = Map<string, { name: string; unit: string; category: string; group: string | null }>;
 type EntryLike = { module: string; fields: unknown; lines: { itemId: string | null; inQty: number | null; outQty: number | null; kind: string | null; source: string | null }[] };
 
-/** One-line summary of an entry for lists and approval queues. */
+/** One-line summary of an entry for lists and approval queues, in the reader's language. */
 export async function summarise(e: EntryLike, names: Names, numerals: NumeralStyle): Promise<string> {
   const t = await getTranslations();
+  const locale = (await getLocale()) as AppLocale;
   const cfg = MODULES[e.module as ModuleKey];
   const f = (e.fields ?? {}) as Record<string, string | number | null>;
   if (e.module === "meals") {
     return ["breakfast", "lunch", "snack", "dinner"]
       .filter((k) => f[k])
-      .map((k) => `${t(`entries.fields.${k}`)}: ${f[k]}`)
+      .map((k) => `${t(`entries.fields.${k}`)}: ${localText(String(f[k]), locale)}`)
       .join(" · ");
   }
-  if (e.module === "expenses") return `${f.description ?? ""} — ${formatINR(Number(f.total ?? 0), { numerals })}`;
+  if (e.module === "expenses") return `${localText(String(f.description ?? ""), locale)} — ${formatINR(Number(f.total ?? 0), { numerals })}`;
   const qty = (n: number | null) => formatNumber(n ?? 0, { numerals });
   const parts = e.lines.map((l) => {
     const it = l.itemId ? names.get(l.itemId) : undefined;

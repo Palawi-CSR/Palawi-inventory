@@ -11,7 +11,8 @@ one client's data is never visible to another.
 | **Registers** — grain & provisions, meals, vegetables, fruit, monthly personal items, cleaning supplies, utensils/bedding/stationery, expenses, stock in (purchase / donation / opening) | Enter, edit or delete own entries while pending | View all, approve / reject (reason) / unlock (reason), approve a whole day, record medical officer verification, stock adjustments |
 | **Stock** — balances (approved only, pending shown separately), item ledger, days of stock left, low/out alerts (red), monthly statement + Excel | View | View, item master (add / edit / deactivate) |
 | **Gate register** — visits by date, visitor profiles (de-duplicated by mobile + name), donation visits create a Donation and a pending stock-in entry | Record visits; mobiles masked, DOB hidden | Full view, approve / reject |
-| **Donations** — list, bilingual **PDF receipt** (only after approval, numbered `PALAWI/2026-27/0001`) | View | View |
+| **Sahbhojan (सहभोजन)** — meal donors: name, mobile, reason, date, meal. Reminders for meals in the next 7 days, meals not yet marked served, and follow-up calls ("last time you gave a meal on … — would you like to give it this time too?"), with Call and WhatsApp links. Default follow-up is 15 days before the same date next year (or 6 / 3 months, a chosen date, none). "Book again" pre-fills the new booking and closes the call | Add, edit, mark served / cancelled, record call outcome (book again, call later in 7 days, not this time) | View |
+| **Donations & receipts** (tab under Sahbhojan) — list, bilingual **PDF receipt** (only after approval, numbered `PALAWI/2026-27/0001`) | View | View |
 | **Excel import** — upload → dry-run review (flags, note rows) → import → rollback | — | Yes |
 | **Dashboard** — KPIs, today's tasks, low stock, clickable register cards | Reduced | + charts (each with table view and CSV), recent activity |
 | **Print / Excel** — every register prints in a paper-book layout; the "अधिक्षकाची सही" column becomes "Approved by … on …" | Yes | Yes |
@@ -48,7 +49,7 @@ To load the gate register, sign in as admin → **Excel import** → upload `Gat
 | `npm run typecheck` / `lint` | `tsc --noEmit` / ESLint |
 | `npm run db:push` | Sync Prisma schema (collections, indexes) to MongoDB |
 | `npm run db:seed` | Idempotent seed |
-| `node scripts/demo-data.mts` | Adds sample records (15+ per register, gate visits, donations) marked "DEMO SAMPLE", for training and demos; `--remove` deletes exactly those again |
+| `node scripts/demo-data.mts` | Adds sample records (15+ per register, gate visits, donations, 17 sahbhojan bookings) for training and demos. Their ids are kept in the `demo_records` collection; `--remove` deletes exactly those again; `--add-sahbhojan` adds only the sahbhojan samples (for a database that already has the others) |
 | `npm run palette` / `icons` | Re-extract colour tokens / PWA icons from `public/palawi-logo.png` |
 
 ## Deploying on Vercel

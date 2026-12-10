@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatDate, formatDateTime, formatINR, formatNumber, literalSearch, localName, maskMobile, normalizeMobile, toDevanagariDigits } from "./format.ts";
+import { formatDate, formatDateTime, formatINR, formatNumber, literalSearch, localName, localText, maskMobile, normalizeMobile, toDevanagariDigits } from "./format.ts";
+
+test("bilingual free text shows only the reader's language", () => {
+  const menu = "पोहे, चहा / Poha, tea";
+  assert.equal(localText(menu, "mr"), "पोहे, चहा");
+  assert.equal(localText(menu, "en"), "Poha, tea");
+  assert.equal(localText("Rice / तांदूळ", "mr"), "तांदूळ");
+  // Text in one language, or with several slashes, is left exactly as typed.
+  assert.equal(localText("Jwari- 30 kg / Gahu- 30 kg", "mr"), "Jwari- 30 kg / Gahu- 30 kg");
+  assert.equal(localText("तूर डाळ / मूग डाळ", "en"), "तूर डाळ / मूग डाळ");
+  assert.equal(localText("Old clothes, 2 bags", "mr"), "Old clothes, 2 bags");
+  assert.equal(localText(null, "en"), "");
+});
 
 test("search text is matched literally, not as a pattern", () => {
   assert.equal(literalSearch("Patil (Pune)"), "Patil \\(Pune\\)");

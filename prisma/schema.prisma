@@ -305,6 +305,47 @@ model Donation {
   @@map("donations")
 }
 
+/// Sahbhojan (सहभोजन): a donor gives a meal for the children on a chosen day (birthday, anniversary, memorial...).
+/// Keeps the booking, whether it was served, and when to call the donor again to ask if they will give it again.
+model Sahbhojan {
+  id             String    @id @default(cuid()) @map("_id")
+  clientId       String
+  institutionId  String
+  donorName      String
+  mobile         String
+  /// BIRTHDAY | WEDDING_ANNIVERSARY | MEMORIAL | FESTIVAL | OTHER
+  reason         String
+  /// e.g. "Son Aarav's 5th birthday"
+  reasonNote     String?
+  /// The day of the meal, stored as 00:00 UTC of that day.
+  date           DateTime
+  /// BREAKFAST | LUNCH | DINNER
+  meal           String
+  /// SCHEDULED | SERVED | CANCELLED
+  status         String
+  notes          String?
+  /// When to call the donor again; null = no follow-up.
+  followUpDate   DateTime?
+  /// DUE | BOOKED | DECLINED (null when there is no follow-up)
+  followUpStatus String?
+  followUpNote   String?
+  followedUpAt   DateTime?
+  /// The new booking made from this one's follow-up call.
+  nextId         String?
+  /// The booking whose follow-up call led to this one.
+  previousId     String?
+  createdById    String
+  createdByName  String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  @@index([clientId, institutionId, date])
+  @@index([clientId, institutionId, followUpDate])
+  @@index([clientId, mobile])
+  @@map("sahbhojan")
+}
+
 /// An Excel import. Dry run stores the parsed rows + issues for review; commit creates the records.
 model ImportBatch {
   id            String    @id @default(cuid()) @map("_id")
