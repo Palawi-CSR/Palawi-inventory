@@ -7,6 +7,10 @@
   "common": {
     "save": "Save",
     "saving": "Saving…",
+    "loading": "Loading…",
+    "scrollLeft": "Slide left",
+    "scrollRight": "Slide right",
+    "scrollTable": "Table — slide sideways to see every column",
     "cancel": "Cancel",
     "add": "Add",
     "actions": "Actions",
@@ -22,7 +26,12 @@
     "createdAt": "Created on",
     "language": "Language",
     "skipToContent": "Skip to main content",
-    "menu": "Menu"
+    "menu": "Menu",
+    "other": "Other",
+    "pages": "Pages",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "Page {page} of {pages} ({total} in all)"
   },
   "roles": {
     "STORE_USER": "Store User",
@@ -46,7 +55,9 @@
     "visitors": "Visitors",
     "donations": "Donations",
     "imports": "Excel import",
-    "statement": "Monthly stock statement"
+    "statement": "Monthly stock statement",
+    "sahbhojan": "Sahbhojan",
+    "cylinders": "Gas cylinders"
   },
   "modules": {
     "grain": "Grain & Provisions Register",
@@ -61,7 +72,8 @@
     "comingSoon": "Coming soon",
     "purchase": "Stock in (purchase / donation)",
     "adjustment": "Stock adjustment (physical check)",
-    "open": "Open"
+    "open": "Open",
+    "milk": "Milk Register"
   },
   "login": {
     "title": "Log in",
@@ -168,7 +180,10 @@
       "Item": "Item",
       "Visit": "Gate visit",
       "Donation": "Donation",
-      "ImportBatch": "Excel import"
+      "ImportBatch": "Excel import",
+      "Sahbhojan": "Sahbhojan",
+      "GasCylinder": "Gas cylinder",
+      "GasFill": "Cylinder fill"
     }
   },
   "settings": {
@@ -223,7 +238,7 @@
     "g": "g",
     "l": "litre",
     "ml": "ml",
-    "piece": "piece",
+    "piece": "nag (piece)",
     "packet": "packet",
     "set": "set",
     "dozen": "dozen",
@@ -246,7 +261,8 @@
   },
   "sources": {
     "purchased": "Purchased",
-    "donated": "Donated"
+    "donated": "Donated",
+    "other": "Other"
   },
   "expenseCategories": {
     "SERVICE": "Service",
@@ -359,8 +375,17 @@
       "paidBy": "Paid by",
       "billNo": "Bill no.",
       "supplier": "Supplier / donor",
-      "reason": "Reason for adjustment"
-    }
+      "reason": "Reason for adjustment",
+      "milkQty": "Milk ordered (litres)",
+      "milkRate": "Rate per litre (₹)",
+      "dairyName": "Dairy / milkman"
+    },
+    "otherItem": "Other (not in the list)",
+    "notInListOut": "Item not in the list? Record it in Stock in first.",
+    "newItemName": "Item name",
+    "unitTyped": "Unit",
+    "sourceOther": "From",
+    "newItemNoStock": "A new item has no stock yet; record it in Stock in first."
   },
   "stock": {
     "title": "Stock balances",
@@ -409,7 +434,8 @@
     "codeTaken": "This code already exists.",
     "deactivate": "Deactivate",
     "activate": "Activate",
-    "none": "—"
+    "none": "—",
+    "unitOther": "Unit name (e.g. bunch)"
   },
   "approvals": {
     "title": "Approvals",
@@ -487,7 +513,8 @@
       "NOTE_ROW": "Note row (not imported)",
       "NO_DATE": "No date",
       "DATE_INFERRED": "Date inferred (corrupted cell)"
-    }
+    },
+    "purposeOther": "Write the purpose"
   },
   "donations": {
     "title": "Donations",
@@ -557,8 +584,7 @@
       "pending": "Pending approval",
       "meals": "Today's meals ({count}/4)",
       "donations": "Donations this month",
-      "visitorsToday": "Visitors today",
-      "costPerChild": "Cost per child per day"
+      "visitorsToday": "Visitors today"
     },
     "charts": {
       "stockLevels": "Stock vs reorder level",
@@ -601,5 +627,201 @@
   "receipt": {
     "title": "Donation receipt",
     "thanks": "Thank you for your generous donation."
+  },
+  "sahbhojan": {
+    "title": "Sahbhojan",
+    "intro": "Donors who give a meal for the children: bookings, meal reminders and follow-up call reminders.",
+    "add": "Add sahbhojan",
+    "edit": "Edit sahbhojan",
+    "bookAgain": "Book again",
+    "tabs": {
+      "bookings": "Sahbhojan",
+      "receipts": "Donations & receipts"
+    },
+    "donorName": "Donor name",
+    "mobile": "Mobile number",
+    "reason": "Reason",
+    "reasonNote": "Reason details",
+    "reasonNoteHint": "e.g. Son Aarav's 5th birthday",
+    "date": "Sahbhojan date",
+    "meal": "Meal",
+    "notes": "Notes",
+    "followUp": "When to call again",
+    "followUpCustom": "Call on",
+    "followUpOn": "Call: {date}",
+    "noFollowUp": "No follow-up call",
+    "status": "Status",
+    "reasons": {
+      "BIRTHDAY": "Birthday",
+      "WEDDING_ANNIVERSARY": "Wedding anniversary",
+      "MEMORIAL": "Death anniversary / memorial",
+      "FESTIVAL": "Festival",
+      "OTHER": "Other"
+    },
+    "meals": {
+      "BREAKFAST": "Breakfast",
+      "LUNCH": "Lunch",
+      "DINNER": "Dinner",
+      "OTHER": "Other"
+    },
+    "statuses": {
+      "SCHEDULED": "Scheduled",
+      "SERVED": "Served",
+      "CANCELLED": "Cancelled"
+    },
+    "followUps": "Follow-up calls",
+    "followUpStatuses": {
+      "DUE": "Call due",
+      "BOOKED": "Booked again",
+      "DECLINED": "Not this time"
+    },
+    "reminders": "Reminders",
+    "noReminders": "No reminders right now.",
+    "upcoming": "Upcoming sahbhojan (next 7 days)",
+    "upcomingLine": "{date} — {meal}: {name} ({reason})",
+    "today": "Today",
+    "toClose": "Was it served? (date has passed)",
+    "followUpLine": "Last time {name} gave {meal} on {date} for {reason}. Ask if they would like to give it this time too.",
+    "overdue": "Overdue since {date}",
+    "dueOn": "Call on {date}",
+    "call": "Call",
+    "whatsapp": "WhatsApp",
+    "waFollowUp": "Hello {name}, last time you gave a meal (sahbhojan) to the children at Palawi on {date} for {reason}. Thank you so much! Would you like to give it this time too?",
+    "waUpcoming": "Hello {name}, a reminder that you are giving {meal} for the children at Palawi on {date}. Thank you!",
+    "markServed": "Served",
+    "markCancelled": "Cancelled",
+    "cancelReason": "Reason for cancelling",
+    "later": "Call later (7 days)",
+    "declined": "Not this time",
+    "callNote": "Call notes (optional)",
+    "history": "All sahbhojan by this donor",
+    "previous": "Booked from an earlier sahbhojan",
+    "next": "Next sahbhojan",
+    "list": "Sahbhojan this month",
+    "none": "No sahbhojan this month.",
+    "saved": "Sahbhojan added.",
+    "updated": "Changes saved.",
+    "served": "Marked as served.",
+    "cancelled": "Sahbhojan cancelled.",
+    "snoozed": "You will be reminded again in 7 days.",
+    "closed": "Call recorded.",
+    "viewOnly": "Sahbhojan is recorded by the store user; admins can view it.",
+    "dashboardTitle": "Sahbhojan reminders",
+    "dashboardCount": "{upcoming} upcoming · {calls} calls · {close} to close",
+    "followUpChoices": {
+      "YEAR": "15 days before the same date next year",
+      "SIX_MONTHS": "After 6 months",
+      "THREE_MONTHS": "After 3 months",
+      "CUSTOM": "On a date I choose",
+      "NONE": "No follow-up call"
+    },
+    "followUpCalls": "Follow-up calls",
+    "lastTime": "Last time",
+    "donorHistoryEmpty": "No earlier sahbhojan.",
+    "mealNote": "What will be given",
+    "mealNoteHint": "e.g. sweets, fruit"
+  },
+  "milk": {
+    "ordered": "Milk",
+    "amount": "Amount",
+    "monthTotal": "Milk ordered this month",
+    "monthAmount": "Amount this month",
+    "daysOrdered": "Days with milk",
+    "perDay": "avg {qty} l/day"
+  },
+  "gas": {
+    "title": "Gas cylinders",
+    "intro": "Give every cylinder a number. Record its weight empty before filling and full after filling, and again when the main stove stops; the gas left is used up on a low flame.",
+    "add": "Add cylinder",
+    "edit": "Edit cylinder details",
+    "viewOnly": "Cylinders are recorded by the store user; admins can view them.",
+    "noSpare": "No full cylinder in store — order a refill.",
+    "noCylinders": "No cylinders added yet.",
+    "tagHowTo": "Write a big number (1, 2, 3 …) on every cylinder with oil paint or a sticker, and enter the same number here. You can also note the number the gas company stamped on it.",
+    "status": "Status",
+    "states": {
+      "FULL": "Full (in store)",
+      "IN_USE": "On main stove",
+      "LOW_FLAME": "On low flame",
+      "EMPTY": "Empty"
+    },
+    "howTitle": "How to record a cylinder",
+    "how1": "Weigh the empty cylinder before sending it for refill.",
+    "how2": "Weigh it again when it comes back full; enter both weights in “Record refill”. The difference is the gas filled.",
+    "how3": "When it goes on the main stove, record “Put on stove”.",
+    "how4": "When the main stove stops, weigh it. If it is heavier than the empty weight, it moves to the low flame.",
+    "how5": "When it is completely empty on low flame, record “Empty now”. Made a mistake? Use “Undo last step”.",
+    "monthTitle": "This month",
+    "sum": {
+      "refills": "Refills",
+      "gasFilled": "Gas filled",
+      "amount": "Refill cost",
+      "emptied": "Cylinders emptied",
+      "gasUsed": "Gas used",
+      "avgDays": "One cylinder lasts"
+    },
+    "daysValue": "{days} days",
+    "kg": "{kg} kg",
+    "cylinderNo": "Cylinder no. {tag}",
+    "neverFilled": "Not filled yet.",
+    "statusFull": "Filled on {date} — {gas} of gas.",
+    "statusInUse": "On the main stove since {date} ({days} days).",
+    "statusLowFlame": "On low flame since {date} — {left} of gas was left.",
+    "statusEmpty": "Empty since {date} — ready for refill.",
+    "shortFill": "Short fill: {kg} less gas than its capacity ({capacity}).",
+    "weights": "Empty {empty} · full {full}",
+    "steps": {
+      "fill": "Record refill",
+      "start": "Put on stove",
+      "mainEnd": "Main stove stopped — record weight",
+      "finish": "Empty now"
+    },
+    "fillDate": "Filled on",
+    "emptyWeightBefore": "Weight before filling (empty), kg",
+    "fullWeightAfter": "Weight after filling, kg",
+    "amount": "Amount (₹)",
+    "supplier": "Gas agency",
+    "startDate": "Put on stove on",
+    "mainEndDate": "Main stove stopped on",
+    "weightNow": "Weight now, kg",
+    "weightNowHint": "Empty weight {empty}. If it is more than this, use the rest on the low flame.",
+    "endDate": "Completely empty on",
+    "weightEnd": "Final weight, kg",
+    "undoTitle": "Made a mistake?",
+    "undo": "Undo last step",
+    "noFills": "No cylinder records this month.",
+    "tag": "Cylinder number",
+    "emptyWeight": "Empty weight (kg)",
+    "fullWeight": "Full weight (kg)",
+    "gas": "Gas (kg)",
+    "leftover": "Left for low flame (kg)",
+    "days": "Days",
+    "history": "All records of this cylinder",
+    "historyTotal": "Filled {fills} times · {kg} of gas in all",
+    "tagHint": "The number written on the cylinder, e.g. 1",
+    "serialNo": "Company number",
+    "serialNoHint": "Number stamped on the cylinder",
+    "capacity": "Cylinder type",
+    "capacityKg": "{kg} kg of gas",
+    "capacityOther": "Gas capacity (kg)",
+    "emptyWeightHint": "Usually stamped on the cylinder (TW); offered automatically when a refill is recorded.",
+    "notes": "Notes",
+    "done": {
+      "added": "Cylinder added.",
+      "updated": "Changes saved.",
+      "filled": "Refill recorded.",
+      "start": "Recorded as on the stove.",
+      "mainEnd": "Weight recorded.",
+      "finish": "Cylinder recorded as empty.",
+      "undone": "Last step undone."
+    },
+    "tagTaken": "Another cylinder already has this number.",
+    "notEmpty": "This cylinder is not empty yet.",
+    "dateBeforePrevious": "This date is before the previous step.",
+    "fullNotHeavier": "The full weight must be more than the empty weight.",
+    "heavierThanFull": "This is more than the full weight.",
+    "lighterThanEmpty": "This is well below the empty weight; please weigh again.",
+    "wrongStep": "This step cannot be recorded now; please reload the page.",
+    "onlyLatest": "Only the latest fill can be undone."
   }
 }

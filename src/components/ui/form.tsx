@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { MicButton } from "../mic-button";
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return <label className={cn("block text-sm font-medium text-ink", className)} {...props} />;
@@ -7,16 +8,37 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
 const fieldClass =
   "block w-full min-h-11 rounded-xl border border-primary-200 bg-white px-3 py-2 text-base text-ink placeholder:text-ink-muted/70 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200 aria-[invalid=true]:border-alert-600";
 
-export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(fieldClass, className)} {...props} />;
+type VoiceProp = {
+  /** Show the microphone for voice typing. Default: on for plain text fields, off for numbers, dates, phones, passwords. */
+  voice?: boolean;
+};
+
+const NO_VOICE_MODES = new Set(["tel", "numeric", "decimal", "email", "url"]);
+
+export function Input({ className, voice, ...props }: React.InputHTMLAttributes<HTMLInputElement> & VoiceProp) {
+  const plainText = (!props.type || props.type === "text" || props.type === "search") && !NO_VOICE_MODES.has(String(props.inputMode ?? ""));
+  const withMic = (voice ?? plainText) && !props.readOnly && !props.disabled && props.type !== "hidden";
+  if (!withMic) return <input className={cn(fieldClass, className)} {...props} />;
+  return (
+    <div className="relative w-full">
+      <input className={cn(fieldClass, "pr-11", className)} {...props} />
+      <MicButton />
+    </div>
+  );
 }
 
 export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return <select className={cn(fieldClass, "pr-8", className)} {...props} />;
 }
 
-export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(fieldClass, "min-h-20", className)} {...props} />;
+export function Textarea({ className, voice = true, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & VoiceProp) {
+  if (!voice || props.readOnly || props.disabled) return <textarea className={cn(fieldClass, "min-h-20", className)} {...props} />;
+  return (
+    <div className="relative w-full">
+      <textarea className={cn(fieldClass, "min-h-20 pr-11", className)} {...props} />
+      <MicButton top />
+    </div>
+  );
 }
 
 /** Label + control + hint + error, wired up with ids for screen readers. */

@@ -28,6 +28,7 @@ export function LoginForm() {
             name="password"
             type={show ? "text" : "password"}
             autoComplete="current-password"
+            voice={false}
             required
             className="pr-12"
           />
@@ -41,7 +42,7 @@ export function LoginForm() {
           </button>
         </div>
       </Field>
-      <Button type="submit" size="lg" className="w-full" disabled={pending}>
+      <Button type="submit" size="lg" className="w-full" loading={pending}>
         {t("submit")}
       </Button>
     </form>

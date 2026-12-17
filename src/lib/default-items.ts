@@ -35,7 +35,8 @@ const LIST: Record<string, Def[]> = {
     ["CHILLI_POWDER", "मिरची पावडर", "Chilli powder", "kg", 1],
     ["GODA_MASALA", "गोडा मसाला", "Goda masala", "kg", 0.5],
   ],
-  DAIRY: [["MILK", "दूध", "Milk", "l", 10]],
+  // Milk has its own register (ordered quantity per day), so it is not a stock item.
+  DAIRY: [],
   FUEL: [["GAS", "गॅस सिलेंडर", "Gas cylinder", "cylinder", 1]],
   VEGETABLE: [
     ["PALAK", "पालक", "Spinach (palak)", "kg", undefined, "LEAFY"],

@@ -6,12 +6,15 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 import { tenantDb } from "@/lib/tenant";
+import { OTHER } from "@/lib/modules";
 import { failed, fieldErrors, itemSchema, type ActionState } from "@/lib/validation";
 
 /** Create (id null) or update an item. Bound: saveItem.bind(null, id). */
 export async function saveItem(id: string | null, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const session = await requireAdmin();
-  const parsed = itemSchema.safeParse(Object.fromEntries(fd));
+  const raw = Object.fromEntries(fd) as Record<string, unknown>;
+  if (raw.unit === OTHER) raw.unit = String(raw.unitOther ?? "");
+  const parsed = itemSchema.safeParse(raw);
   if (!parsed.success) return failed(fd, fieldErrors(parsed.error));
   const db = tenantDb(session.clientId);
   const data = { ...parsed.data, group: parsed.data.category === "VEGETABLE" ? parsed.data.group : null, location: parsed.data.location ?? null };

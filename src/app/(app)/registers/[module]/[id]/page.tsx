@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
 import { isModuleKey, MODULES } from "@/lib/modules";
 import { canEdit, openingForEntry } from "@/lib/entries";
-import { formatDate, formatDateTime, formatINR, formatNumber } from "@/lib/format";
+import { formatDate, formatDateTime, formatINR, formatNumber, localText } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames } from "@/lib/ui-data";
 import { round } from "@/lib/stock";
@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { ActionForm } from "@/components/action-form";
 import { adminFieldsAction, approveEntryAction, deleteEntryAction, rejectEntryAction, unlockEntryAction } from "../../actions";
 import { AdminFieldsForm } from "./admin-fields-form";
+import { unitLabel } from "@/lib/units";
 
 export default async function EntryPage({
   params,
@@ -42,15 +43,15 @@ export default async function EntryPage({
   const editable = canEdit(session, entry);
   const hidden = { id: entry.id, module, back: `/registers/${module}/${entry.id}` };
 
-  // Opening = approved stock just before this entry; balance = opening + received − consumed in this entry.
-  const showsBalance = cfg.lineMode === "inout" || cfg.lineMode === "out";
+  // Opening = approved stock just before this entry (incl. earlier Stock in); balance = opening − taken in this entry.
+  const showsBalance = cfg.lineMode === "out";
   const opening = showsBalance ? await openingForEntry(db, entry, entry.lines.map((l) => l.itemId!).filter(Boolean)) : null;
 
   const lineColumns = [
     t("entries.item"),
     ...(cfg.lineMode === "kind" ? [t("entries.kind")] : []),
     ...(showsBalance ? [t("entries.opening")] : []),
-    ...(cfg.lineMode === "inout" ? [t("entries.inQty"), t("entries.outQty")] : [t("entries.qty")]),
+    t(cfg.qtyLabel ?? "entries.qty"),
     ...(showsBalance ? [t("entries.balance")] : []),
     ...(cfg.lineExtras.includes("source") ? [t("entries.source")] : []),
     ...(cfg.lineExtras.includes("rate") ? [t("entries.amount")] : []),
@@ -72,7 +73,7 @@ export default async function EntryPage({
       {done === "approved" && <Notice>{t("entries.approved")}</Notice>}
       {done === "rejected" && <Notice>{t("entries.rejected")}</Notice>}
       {done === "unlocked" && <Notice>{t("entries.unlocked")}</Notice>}
-      {entry.status === "REJECTED" && entry.rejectReason && <Notice tone="alert">{t("entries.rejectedBecause", { reason: entry.rejectReason })}</Notice>}
+      {entry.status === "REJECTED" && entry.rejectReason && <Notice tone="alert">{t("entries.rejectedBecause", { reason: localText(entry.rejectReason, locale) })}</Notice>}
 
       <Card className="space-y-2">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
@@ -90,14 +91,22 @@ export default async function EntryPage({
                   ? "—"
                   : f.type === "select"
                     ? t(`expenseCategories.${fields[f.name]}`)
-                    : f.name === "total" || f.name === "perHeadRate"
+                    : f.name === "total" || f.name === "perHeadRate" || f.name === "milkRate"
                       ? formatINR(Number(fields[f.name]), { numerals })
+                      : f.name === "milkQty"
+                        ? `${formatNumber(Number(fields[f.name]), { numerals })} ${t("units.l")}`
                       : f.type === "date"
                         ? formatDate(`${fields[f.name]}T00:00:00Z`, { numerals })
-                        : String(fields[f.name])}
+                        : localText(String(fields[f.name]), locale)}
               </dd>
             </div>
           ))}
+          {module === "milk" && fields.milkAmount != null && (
+            <div>
+              <dt className="text-sm text-ink-muted">{t("milk.amount")}</dt>
+              <dd className="font-medium">{formatINR(Number(fields.milkAmount), { numerals })}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-sm text-ink-muted">{t("entries.createdBy")}</dt>
             <dd className="font-medium">
@@ -115,11 +124,11 @@ export default async function EntryPage({
           {entry.remarks && (
             <div className="sm:col-span-2">
               <dt className="text-sm text-ink-muted">{t("entries.remarks")}</dt>
-              <dd>{entry.remarks}</dd>
+              <dd>{localText(entry.remarks, locale)}</dd>
             </div>
           )}
         </dl>
-        {entry.overrideReason && <Notice tone="alert">{t("entries.overrideNote", { reason: entry.overrideReason })}</Notice>}
+        {entry.overrideReason && <Notice tone="alert">{t("entries.overrideNote", { reason: localText(entry.overrideReason, locale) })}</Notice>}
       </Card>
 
       {cfg.lineMode !== "none" && (
@@ -129,21 +138,21 @@ export default async function EntryPage({
             columns={lineColumns}
             rows={entry.lines.map((l, i) => {
               const it = l.itemId ? names.get(l.itemId) : undefined;
-              const unit = it ? t(`units.${it.unit}`) : "";
+              const unit = it ? unitLabel(t, it.unit) : "";
               const open = opening && l.itemId ? opening.get(l.itemId)?.approved ?? 0 : 0;
-              const bal = round(open + (cfg.lineMode === "inout" ? l.inQty ?? 0 : 0) - (l.outQty ?? 0));
+              const bal = round(open - (l.outQty ?? 0));
               return {
                 key: String(i),
                 cells: [
                   `${it?.name ?? "?"} (${unit})`,
                   ...(cfg.lineMode === "kind" ? [t(`kinds.${l.kind}`)] : []),
                   ...(showsBalance ? [n(open)] : []),
-                  ...(cfg.lineMode === "inout" ? [n(l.inQty), n(l.outQty)] : [n(l.inQty ?? l.outQty)]),
+                  n(cfg.lineMode === "out" ? l.outQty : l.inQty ?? l.outQty),
                   ...(showsBalance ? [n(bal)] : []),
                   ...(cfg.lineExtras.includes("source") ? [t(`sources.${l.source ?? "purchased"}`)] : []),
                   ...(cfg.lineExtras.includes("rate") ? [l.amount != null ? formatINR(l.amount, { numerals }) : "—"] : []),
                   ...(cfg.lineExtras.includes("acknowledged") ? [l.acknowledged ? `✔ ${t("common.yes")}` : t("common.no")] : []),
-                  ...(cfg.lineExtras.includes("note") || cfg.lineExtras.includes("donorName") ? [[l.donorName, l.note].filter(Boolean).join(" · ") || "—"] : []),
+                  ...(cfg.lineExtras.includes("note") || cfg.lineExtras.includes("donorName") ? [[l.donorName, localText(l.note, locale)].filter(Boolean).join(" · ") || "—"] : []),
                 ],
               };
             })}

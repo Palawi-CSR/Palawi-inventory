@@ -4,12 +4,16 @@ import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
 import { DONATION_TYPES, PURPOSES } from "@/lib/gate";
+import { OTHER, UNITS } from "@/lib/modules";
 import type { ItemOption } from "@/lib/ui-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, Notice } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { useErrorText } from "@/components/use-error-text";
 import { createVisitAction } from "./actions";
+import { unitLabel } from "@/lib/units";
+
+const emptyGood = () => ({ itemId: "", qty: "", newItemName: "", newItemUnit: "" });
 
 export function VisitForm({ items, today }: { items: ItemOption[]; today: string }) {
   const t = useTranslations();
@@ -25,6 +29,7 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
     mobile: sent.mobile ?? "",
     address: sent.address ?? "",
     purpose: sent.purpose ?? "",
+    purposeOther: sent.purposeOther ?? "",
     extraRemark: sent.extraRemark ?? "",
   });
   const [don, setDon] = useState({ type: sent["donation.type"] ?? "", description: sent["donation.description"] ?? "", amount: sent["donation.amount"] ?? "" });
@@ -32,13 +37,18 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
     const rows = Object.keys(sent)
       .map((k) => k.match(/^donation\.lines\.(\d+)\.itemId$/)?.[1])
       .filter((i): i is string => i !== undefined)
-      .map((i) => ({ itemId: sent[`donation.lines.${i}.itemId`] ?? "", qty: sent[`donation.lines.${i}.qty`] ?? "" }));
-    return rows.length ? rows : [{ itemId: "", qty: "" }];
+      .map((i) => ({
+        itemId: sent[`donation.lines.${i}.itemId`] ?? "",
+        qty: sent[`donation.lines.${i}.qty`] ?? "",
+        newItemName: sent[`donation.lines.${i}.newItemName`] ?? "",
+        newItemUnit: sent[`donation.lines.${i}.newItemUnit`] ?? "",
+      }));
+    return rows.length ? rows : [emptyGood()];
   });
   const err = (k: string) => errorText(state.errors?.[k]);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
   const isDonation = v.purpose === "DONATION" || v.purpose === "FOOD_MEAL";
-  const unitOf = (id: string) => items.find((i) => i.id === id)?.unit;
+  const unitOf = (g: { itemId: string; newItemUnit: string }) => (g.itemId === OTHER ? g.newItemUnit || undefined : items.find((i) => i.id === g.itemId)?.unit);
 
   return (
     <form action={action} className="space-y-6">
@@ -72,6 +82,11 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
             ))}
           </Select>
         </Field>
+        {v.purpose === OTHER && (
+          <Field id="purposeOther" label={t("gate.purposeOther")} error={err("purposeOther")}>
+            <Input id="purposeOther" name="purposeOther" required maxLength={150} value={v.purposeOther} onChange={set("purposeOther")} />
+          </Field>
+        )}
         <Field id="extraRemark" label={`${t("gate.extraRemark")} (${t("common.optional")})`} error={err("extraRemark")}>
           <Input id="extraRemark" name="extraRemark" value={v.extraRemark} onChange={set("extraRemark")} />
         </Field>
@@ -118,9 +133,39 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
                           {o.name}
                         </option>
                       ))}
+                      <option value={OTHER}>{t("entries.otherItem")}</option>
                     </Select>
                   </Field>
-                  <Field id={`donation.lines.${i}.qty`} label={`${t("entries.qty")}${unitOf(g.itemId) ? ` (${t(`units.${unitOf(g.itemId)}`)})` : ""}`} className="sm:col-span-4">
+                  {g.itemId === OTHER && (
+                    <>
+                      <Field id={`donation.lines.${i}.newItemName`} label={t("entries.newItemName")} className="sm:col-span-7">
+                        <Input
+                          id={`donation.lines.${i}.newItemName`}
+                          name={`donation.lines.${i}.newItemName`}
+                          required
+                          value={g.newItemName}
+                          onChange={(e) => setGoods((gs) => gs.map((x, j) => (j === i ? { ...x, newItemName: e.target.value } : x)))}
+                        />
+                      </Field>
+                      <Field id={`donation.lines.${i}.newItemUnit`} label={t("items.unit")} className="sm:col-span-4">
+                        <Select
+                          id={`donation.lines.${i}.newItemUnit`}
+                          name={`donation.lines.${i}.newItemUnit`}
+                          required
+                          value={g.newItemUnit}
+                          onChange={(e) => setGoods((gs) => gs.map((x, j) => (j === i ? { ...x, newItemUnit: e.target.value } : x)))}
+                        >
+                          <option value="" />
+                          {UNITS.map((u) => (
+                            <option key={u} value={u}>
+                              {t(`units.${u}`)}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </>
+                  )}
+                  <Field id={`donation.lines.${i}.qty`} label={`${t("entries.qty")}${unitOf(g) ? ` (${unitLabel(t, unitOf(g))})` : ""}`} className="sm:col-span-4">
                     <Input
                       id={`donation.lines.${i}.qty`}
                       name={`donation.lines.${i}.qty`}
@@ -133,13 +178,13 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
                     />
                   </Field>
                   <div className="sm:col-span-1">
-                    <Button type="button" variant="ghost" size="sm" aria-label={`${t("entries.removeLine")} ${i + 1}`} onClick={() => setGoods((gs) => (gs.length === 1 ? [{ itemId: "", qty: "" }] : gs.filter((_, j) => j !== i)))}>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`${t("entries.removeLine")} ${i + 1}`} onClick={() => setGoods((gs) => (gs.length === 1 ? [emptyGood()] : gs.filter((_, j) => j !== i)))}>
                       <Trash2 size={18} aria-hidden />
                     </Button>
                   </div>
                 </div>
               ))}
-              <Button type="button" variant="outline" size="sm" onClick={() => setGoods((gs) => [...gs, { itemId: "", qty: "" }])}>
+              <Button type="button" variant="outline" size="sm" onClick={() => setGoods((gs) => [...gs, emptyGood()])}>
                 <Plus size={16} aria-hidden />
                 {t("entries.addLine")}
               </Button>
@@ -148,7 +193,7 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
         </Card>
       )}
 
-      <Button type="submit" size="lg" disabled={pending} className="w-full sm:w-auto">
+      <Button type="submit" size="lg" loading={pending} className="w-full sm:w-auto">
         {pending ? t("common.saving") : t("common.save")}
       </Button>
     </form>

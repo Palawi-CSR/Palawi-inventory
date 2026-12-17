@@ -3,7 +3,9 @@
 import { useActionState, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
-import { MODULES, type HeaderField, type ModuleKey } from "@/lib/modules";
+import { MODULES, OTHER, UNIT_ALTERNATIVES, UNITS, type HeaderField, type ModuleKey } from "@/lib/modules";
+import { SOURCES } from "@/lib/entry-form";
+import { unitLabel } from "@/lib/units";
 import type { ItemOption } from "@/lib/ui-data";
 import type { ActionState } from "@/lib/validation";
 import { Button } from "./ui/button";
@@ -23,6 +25,11 @@ export type LineValue = {
   expiryDate: string;
   acknowledged: boolean;
   note: string;
+  /** Unit the quantity is typed in; empty = the item's own unit. */
+  unit?: string;
+  newItemName?: string;
+  newItemUnit?: string;
+  newItemUnitOther?: string;
 };
 export type EntryInitial = {
   date: string;
@@ -150,10 +157,16 @@ export function EntryForm({
           {state.errors?.lines && <Notice tone="alert">{err("lines")}</Notice>}
           {lines.map((l, idx) => {
             const item = itemById.get(l.itemId);
-            const unit = item ? t(`units.${item.unit}`) : "";
+            const isNew = l.itemId === OTHER;
+            const baseUnit = isNew ? (l.newItemUnit === OTHER ? l.newItemUnitOther ?? "" : l.newItemUnit ?? "") : item?.unit ?? "";
+            const choices = !isNew && item ? Object.keys(UNIT_ALTERNATIVES[item.unit] ?? {}) : [];
+            const typedUnit = choices.includes(l.unit ?? "") ? l.unit! : baseUnit;
+            const unit = baseUnit ? unitLabel(t, typedUnit) : "";
+            // Registers that only take from stock cannot use a brand-new item (it has no stock yet).
+            const allowNew = cfg.lineMode !== "out";
             const p = `lines.${idx}`;
             const avail = l.itemId ? available[l.itemId] ?? 0 : null;
-            const showAvail = avail !== null && (cfg.lineMode === "inout" || cfg.lineMode === "out" || cfg.lineMode === "kind");
+            const showAvail = avail !== null && (cfg.lineMode === "out" || cfg.lineMode === "kind");
             return (
               <Card key={idx} className="grid gap-3 p-3 sm:grid-cols-12 sm:items-end sm:p-4">
                 {cfg.lineMode === "kind" && (
@@ -173,7 +186,7 @@ export function EntryForm({
                   error={err(`${p}.itemId`)}
                   className={cfg.lineMode === "kind" ? "sm:col-span-4" : "sm:col-span-5"}
                 >
-                  <Select id={`${p}.itemId`} name={`${p}.itemId`} value={l.itemId} onChange={(e) => setLine(idx, { itemId: e.target.value })}>
+                  <Select id={`${p}.itemId`} name={`${p}.itemId`} value={l.itemId} onChange={(e) => setLine(idx, { itemId: e.target.value, unit: "" })}>
                     <option value="">{t("entries.selectItem")}</option>
                     {grouped.map(([label, opts]) => (
                       <optgroup key={label} label={t(label)}>
@@ -184,7 +197,9 @@ export function EntryForm({
                         ))}
                       </optgroup>
                     ))}
+                    {allowNew && <option value={OTHER}>{t("entries.otherItem")}</option>}
                   </Select>
+                  {!allowNew && !l.itemId && <p className="text-sm text-ink-muted">{t("entries.notInListOut")}</p>}
                   {showAvail && (
                     <p className="text-sm text-ink-muted">
                       {t("entries.available", { qty: `${fmtQty(avail!)} ${unit}` })}
@@ -192,25 +207,56 @@ export function EntryForm({
                   )}
                 </Field>
 
-                {cfg.lineMode === "inout" ? (
+                {isNew && (
                   <>
-                    <QtyInput id={`${p}.inQty`} label={`${t("entries.inQty")} ${unit && `(${unit})`}`} value={l.inQty} onChange={(v) => setLine(idx, { inQty: v })} error={err(`${p}.inQty`)} />
-                    <QtyInput id={`${p}.outQty`} label={`${t("entries.outQty")} ${unit && `(${unit})`}`} value={l.outQty} onChange={(v) => setLine(idx, { outQty: v })} error={err(`${p}.outQty`)} />
+                    <Field id={`${p}.newItemName`} label={t("entries.newItemName")} error={err(`${p}.newItemName`)} className="sm:col-span-4">
+                      <Input id={`${p}.newItemName`} name={`${p}.newItemName`} required value={l.newItemName ?? ""} onChange={(e) => setLine(idx, { newItemName: e.target.value })} />
+                    </Field>
+                    <Field id={`${p}.newItemUnit`} label={t("items.unit")} error={err(`${p}.newItemUnit`)} className="sm:col-span-3">
+                      <Select id={`${p}.newItemUnit`} name={`${p}.newItemUnit`} required value={l.newItemUnit ?? ""} onChange={(e) => setLine(idx, { newItemUnit: e.target.value })}>
+                        <option value="" />
+                        {UNITS.map((u) => (
+                          <option key={u} value={u}>
+                            {t(`units.${u}`)}
+                          </option>
+                        ))}
+                        <option value={OTHER}>{t("common.other")}</option>
+                      </Select>
+                    </Field>
+                    {l.newItemUnit === OTHER && (
+                      <Field id={`${p}.newItemUnitOther`} label={t("items.unitOther")} className="sm:col-span-3">
+                        <Input id={`${p}.newItemUnitOther`} name={`${p}.newItemUnitOther`} required maxLength={20} value={l.newItemUnitOther ?? ""} onChange={(e) => setLine(idx, { newItemUnitOther: e.target.value })} />
+                      </Field>
+                    )}
                   </>
-                ) : (
-                  <QtyInput id={`${p}.qty`} label={`${t("entries.qty")} ${unit && `(${unit})`}`} value={l.qty} onChange={(v) => setLine(idx, { qty: v })} error={err(`${p}.qty`)} />
+                )}
+
+                <QtyInput id={`${p}.qty`} label={`${t(cfg.qtyLabel ?? "entries.qty")} ${unit && `(${unit})`}`} value={l.qty} onChange={(v) => setLine(idx, { qty: v })} error={err(`${p}.qty`)} />
+                {choices.length > 1 && (
+                  <Field id={`${p}.unit`} label={t("entries.unitTyped")} className="sm:col-span-2">
+                    <Select id={`${p}.unit`} name={`${p}.unit`} value={typedUnit} onChange={(e) => setLine(idx, { unit: e.target.value })}>
+                      {choices.map((u) => (
+                        <option key={u} value={u}>
+                          {unitLabel(t, u)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
                 )}
 
                 {cfg.lineExtras.includes("source") && (
                   <Field id={`${p}.source`} label={t("entries.source")} className="sm:col-span-3">
                     <Select id={`${p}.source`} name={`${p}.source`} value={l.source} onChange={(e) => setLine(idx, { source: e.target.value })}>
-                      <option value="purchased">{t("sources.purchased")}</option>
-                      <option value="donated">{t("sources.donated")}</option>
+                      {SOURCES.map((src) => (
+                        <option key={src} value={src}>
+                          {t(`sources.${src}`)}
+                        </option>
+                      ))}
                     </Select>
                   </Field>
                 )}
-                {cfg.lineExtras.includes("donorName") && (l.source === "donated" || l.kind === "donation") && (
-                  <Field id={`${p}.donorName`} label={t("entries.donorName")} className="sm:col-span-4">
+                {cfg.lineExtras.includes("donorName") && (l.source === "donated" || l.source === "other" || l.kind === "donation") && (
+                  <Field id={`${p}.donorName`} label={l.source === "other" ? t("entries.sourceOther") : t("entries.donorName")} className="sm:col-span-4">
                     <Input id={`${p}.donorName`} name={`${p}.donorName`} value={l.donorName} onChange={(e) => setLine(idx, { donorName: e.target.value })} />
                   </Field>
                 )}
@@ -266,7 +312,7 @@ export function EntryForm({
         </Field>
       </Card>
 
-      <Button type="submit" size="lg" disabled={pending} className="w-full sm:w-auto">
+      <Button type="submit" size="lg" loading={pending} className="w-full sm:w-auto">
         {pending ? t("common.saving") : submitLabel}
       </Button>
     </form>

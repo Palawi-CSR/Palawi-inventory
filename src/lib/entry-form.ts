@@ -1,5 +1,7 @@
 // Parses and validates a submitted register entry against its register config. Pure (tested).
-import { IN_KINDS, MODULES, type ModuleKey, type Role } from "./modules.ts";
+import { IN_KINDS, MODULES, OTHER, UNITS, type ModuleKey, type Role } from "./modules.ts";
+
+export const SOURCES = ["purchased", "donated", "other"] as const;
 
 export type LineInput = {
   itemId: string;
@@ -13,6 +15,11 @@ export type LineInput = {
   expiryDate: string | null;
   acknowledged: boolean | null;
   note: string | null;
+  /** Unit the quantity was typed in (g for an item kept in kg); converted to the item's unit before saving. */
+  enteredUnit?: string | null;
+  /** "Other" item: a name typed by the user; the item is found or added to the item list when saving. */
+  newItemName?: string | null;
+  newItemUnit?: string | null;
 };
 
 export type EntryInput = {
@@ -77,6 +84,10 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
     if (fields.total == null) errors["fields.total"] = "required";
   }
   if (module === "meals" && !cfg.header.some((f) => fields[f.name])) errors["fields.breakfast"] = "entries.mealRequired";
+  if (module === "milk" && !errors["fields.milkQty"]) {
+    if (!(typeof fields.milkQty === "number" && fields.milkQty > 0)) errors["fields.milkQty"] = "entries.qtyRequired";
+    else fields.milkAmount = typeof fields.milkRate === "number" ? Math.round(fields.milkQty * fields.milkRate * 100) / 100 : null;
+  }
 
   const lines: LineInput[] = [];
   if (cfg.lineMode !== "none") {
@@ -84,18 +95,24 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
     rawLines.sort((a, b) => Number(a[0]) - Number(b[0]));
     for (const [idx, l] of rawLines) {
       const p = `lines.${idx}`;
-      const itemId = s(l.itemId);
+      const isNew = s(l.itemId) === OTHER;
+      const itemId = isNew ? "" : s(l.itemId);
+      const newItemName = isNew ? s(l.newItemName).slice(0, 100) : "";
+      const newItemUnit = isNew ? s(l.newItemUnit) === OTHER ? s(l.newItemUnitOther).slice(0, 20) : s(l.newItemUnit) : "";
       const inQ = num(l.inQty), outQ = num(l.outQty), qty = num(l.qty), rate = num(l.rate);
-      const empty = !itemId && inQ === null && outQ === null && qty === null;
+      const empty = !itemId && !isNew && inQ === null && outQ === null && qty === null;
       if (empty) continue;
-      if (!itemId) errors[`${p}.itemId`] = "required";
+      if (!itemId && !isNew) errors[`${p}.itemId`] = "required";
+      if (isNew && !newItemName) errors[`${p}.newItemName`] = "required";
+      if (isNew && !newItemUnit) errors[`${p}.newItemUnit`] = "required";
+      else if (isNew && !(UNITS as readonly string[]).includes(newItemUnit) && s(l.newItemUnit) !== OTHER) errors[`${p}.newItemUnit`] = "invalid";
       for (const [k, v] of [["inQty", inQ], ["outQty", outQ], ["qty", qty], ["rate", rate]] as const) {
         if (v === "bad" || (typeof v === "number" && v < 0)) errors[`${p}.${k}`] = "invalid";
       }
       const kind = s(l.kind) || null;
       if (cfg.lineMode === "kind" && (!kind || !cfg.kinds?.includes(kind))) errors[`${p}.kind`] = "required";
       const source = s(l.source) || null;
-      if (source && source !== "purchased" && source !== "donated") errors[`${p}.source`] = "invalid";
+      if (source && !(SOURCES as readonly string[]).includes(source)) errors[`${p}.source`] = "invalid";
 
       // Normalise to inQty/outQty according to the line mode; a single "qty" input is used where there is one number.
       let inQty = typeof inQ === "number" ? inQ : null;
@@ -105,14 +122,18 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
         inQty = q;
         outQty = q;
       }
-      if (cfg.lineMode === "out") outQty = q ?? outQty;
+      if (cfg.lineMode === "out") {
+        // Registers that only take from stock never add to it (stock comes in through Stock in).
+        inQty = null;
+        outQty = q ?? outQty;
+      }
       if (cfg.lineMode === "kind") {
         const isIn = kind ? IN_KINDS.has(kind) : false;
         inQty = isIn ? q : null;
         outQty = isIn ? null : q;
       }
       if (!(inQty && inQty > 0) && !(outQty && outQty > 0) && !Object.keys(errors).some((k) => k.startsWith(`${p}.`))) {
-        errors[`${p}.${cfg.lineMode === "inout" ? "inQty" : "qty"}`] = "entries.qtyRequired";
+        errors[`${p}.qty`] = "entries.qtyRequired";
       }
       const r = typeof rate === "number" ? rate : null;
       lines.push({
@@ -127,10 +148,13 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
         expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(s(l.expiryDate)) ? s(l.expiryDate) : null,
         acknowledged: cfg.lineExtras.includes("acknowledged") ? l.acknowledged === "on" || l.acknowledged === "true" : null,
         note: s(l.note).slice(0, 500) || null,
+        enteredUnit: s(l.unit) || null,
+        newItemName: newItemName || null,
+        newItemUnit: newItemUnit || null,
       });
     }
     if (lines.length === 0 && !Object.keys(errors).some((k) => k.startsWith("lines."))) errors.lines = "entries.lineRequired";
-    const ids = lines.map((l) => l.itemId).filter(Boolean);
+    const ids = lines.map((l) => l.itemId || (l.newItemName ? `new:${l.newItemName.toLowerCase()}` : "")).filter(Boolean);
     if (cfg.lineMode !== "kind" && new Set(ids).size !== ids.length) errors.lines = "entries.duplicateItem";
   }
 

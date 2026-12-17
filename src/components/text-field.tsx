@@ -11,7 +11,7 @@ export function TextField({
   hint,
   state,
   ...props
-}: { name: string; label: string; hint?: string; state?: ActionState } & React.InputHTMLAttributes<HTMLInputElement>) {
+}: { name: string; label: string; hint?: string; state?: ActionState; voice?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
   const errorText = useErrorText();
   const id = name.replace(/\./g, "-");
   const error = errorText(state?.errors?.[name]);

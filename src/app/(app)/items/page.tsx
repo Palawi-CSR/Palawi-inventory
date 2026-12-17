@@ -10,6 +10,7 @@ import { DataTable } from "@/components/ui/table";
 import { ActionForm } from "@/components/action-form";
 import { ItemForm } from "./item-form";
 import { saveItem, toggleItemAction } from "./actions";
+import { unitLabel } from "@/lib/units";
 
 export async function generateMetadata() {
   return { title: (await getTranslations("items"))("title") };
@@ -41,7 +42,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
                 <span className="block text-sm text-ink-muted">{localName(i, locale === "mr" ? "en" : "mr")}</span>
               </span>,
               `${t(`categories.${i.category}`)}${i.group ? ` · ${t(`vegGroups.${i.group}`)}` : ""}`,
-              t(`units.${i.unit}`),
+              unitLabel(t, i.unit),
               i.reorderLevel != null ? formatNumber(i.reorderLevel, { numerals }) : "—",
               i.active ? (
                 <Badge key="s" tone="ok" icon={<CheckCircle2 size={14} aria-hidden />}>

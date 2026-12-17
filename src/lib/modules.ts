@@ -6,6 +6,7 @@ export type Role = "STORE_USER" | "ADMIN";
 export const MODULE_KEYS = [
   "grain",
   "meals",
+  "milk",
   "vegetables",
   "fruit",
   "personal",
@@ -19,13 +20,13 @@ export type ModuleKey = (typeof MODULE_KEYS)[number];
 
 /**
  * How a register's lines move stock:
- * - inout:   received (IN purchase) and consumed (OUT consumption) per item       — grain register
  * - sameday: bought and used the same day (IN + OUT of the same qty)               — vegetables, fruit
- * - out:     issued from stock (OUT distribution)                                  — personal items, cleaning
+ * - out:     taken from stock (OUT consumption or distribution, see `outType`)     — grain, personal items, cleaning
  * - kind:    each line picks a kind (purchase, issue, return, damage, ...)         — stock in, utensils, adjustment
  * - none:    no item lines                                                          — meals, expenses
+ * Stock only comes in through the Stock in register (or a donation at the gate).
  */
-export type LineMode = "inout" | "sameday" | "out" | "kind" | "none";
+export type LineMode = "sameday" | "out" | "kind" | "none";
 
 export type FieldType = "text" | "textarea" | "number" | "select" | "date";
 export type HeaderField = {
@@ -43,6 +44,10 @@ export type ModuleConfig = {
   categories: readonly string[];
   lineMode: LineMode;
   kinds?: readonly string[];
+  /** Ledger type for "out" lines: consumption (eaten/used up) or distribution (issued). Default distribution. */
+  outType?: "consumption" | "distribution";
+  /** Translation key for the single quantity input. Default entries.qty. */
+  qtyLabel?: string;
   childCount: boolean;
   header: readonly HeaderField[];
   lineExtras: readonly LineExtra[];
@@ -69,21 +74,41 @@ export const CATEGORIES = [
   "OTHER",
 ] as const;
 export const VEG_GROUPS = ["LEAFY", "FRUIT_VEG", "ROOTS", "MASALA"] as const;
-export const UNITS = ["kg", "g", "l", "ml", "piece", "packet", "set", "dozen", "bag", "cylinder"] as const;
+// Nag (piece), kg and g are the units used most, so they come first.
+export const UNITS = ["piece", "kg", "g", "l", "ml", "packet", "dozen", "bag", "set", "cylinder"] as const;
+/** Units a quantity may be typed in for an item kept in a given unit (e.g. 250 g of an item kept in kg). */
+export const UNIT_ALTERNATIVES: Record<string, Record<string, number>> = {
+  kg: { kg: 1, g: 0.001 },
+  g: { g: 1, kg: 1000 },
+  l: { l: 1, ml: 0.001 },
+  ml: { ml: 1, l: 1000 },
+};
+/** Converts a quantity typed in `entered` units to the item's own unit. Unknown pairs are left as they are. */
+export function toItemUnit(qty: number, entered: string | null | undefined, itemUnit: string): number {
+  const factor = entered ? UNIT_ALTERNATIVES[itemUnit]?.[entered] : undefined;
+  return factor ? Math.round(qty * factor * 1e6) / 1e6 : qty;
+}
+/** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
+export const OTHER = "OTHER";
+/** Items with their own register instead of the stock ledger (milk is only ordered, never counted out). */
+export const REGISTER_ONLY_ITEM_CODES = ["MILK"] as const;
 export const EXPENSE_CATEGORIES = ["SERVICE", "PURCHASE", "MAINTENANCE", "UTILITY", "MEDICAL", "OTHER"] as const;
 
 const PROVISIONS = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS"] as const;
-const BOTH: readonly Role[] = ["STORE_USER", "ADMIN"];
+// The store user records; the admin views, approves, rejects and unlocks (stock adjustments are the admin's own).
+const STORE: readonly Role[] = ["STORE_USER"];
 
 export const MODULES: Record<ModuleKey, ModuleConfig> = {
   grain: {
     key: "grain",
     categories: PROVISIONS,
-    lineMode: "inout",
+    lineMode: "out",
+    outType: "consumption",
+    qtyLabel: "entries.outQty",
     childCount: true,
     header: [],
     lineExtras: [],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   meals: {
@@ -98,7 +123,21 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "dinner", type: "textarea" },
     ],
     lineExtras: [],
-    createRoles: BOTH,
+    createRoles: STORE,
+    listed: true,
+  },
+  milk: {
+    key: "milk",
+    categories: [],
+    lineMode: "none",
+    childCount: false,
+    header: [
+      { name: "milkQty", type: "number", required: true },
+      { name: "milkRate", type: "number" },
+      { name: "dairyName", type: "text" },
+    ],
+    lineExtras: [],
+    createRoles: STORE,
     listed: true,
   },
   vegetables: {
@@ -108,7 +147,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: [],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   fruit: {
@@ -118,7 +157,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: ["source", "donorName"],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   personal: {
@@ -128,7 +167,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: ["acknowledged", "note"],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   cleaning: {
@@ -142,7 +181,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "medicalOfficerDate", type: "date", adminOnly: true },
     ],
     lineExtras: ["note"],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   utensils: {
@@ -153,7 +192,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: false,
     header: [{ name: "issuedTo", type: "text" }],
     lineExtras: ["note"],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   expenses: {
@@ -171,7 +210,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "billNo", type: "text" },
     ],
     lineExtras: [],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   purchase: {
@@ -185,7 +224,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "billNo", type: "text" },
     ],
     lineExtras: ["rate", "donorName", "expiryDate"],
-    createRoles: BOTH,
+    createRoles: STORE,
     listed: true,
   },
   adjustment: {

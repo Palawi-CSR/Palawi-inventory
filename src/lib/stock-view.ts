@@ -3,6 +3,7 @@ import type { TenantDb } from "./tenant";
 import { getBalances } from "./entries";
 import { daysOfStock, round, stockStatus, type StockStatus } from "./stock";
 import { localName, type AppLocale } from "./format";
+import { REGISTER_ONLY_ITEM_CODES } from "./modules";
 
 export type StockRow = {
   id: string;
@@ -23,7 +24,7 @@ export type StockRow = {
 export async function stockRows(db: TenantDb, institutionId: string, locale: AppLocale): Promise<StockRow[]> {
   const since = new Date(Date.now() - 30 * 86400000);
   const [items, bal, used] = await Promise.all([
-    db.item.findMany({ where: { active: true, category: { notIn: ["VEGETABLE", "FRUIT"] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
+    db.item.findMany({ where: { active: true, category: { notIn: ["VEGETABLE", "FRUIT"] }, code: { notIn: [...REGISTER_ONLY_ITEM_CODES] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
     getBalances(db, institutionId),
     db.stockMovement.groupBy({
       by: ["itemId"],

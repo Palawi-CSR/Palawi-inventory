@@ -2,27 +2,31 @@ import { getTranslations } from "next-intl/server";
 import { Search } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
-import { formatDate, formatNumber, maskMobile } from "@/lib/format";
+import { formatDate, formatNumber, literalSearch, maskMobile } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { Card, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { Input } from "@/components/ui/form";
 import { buttonVariants } from "@/components/ui/button";
+import { Pager, pageParam, paging } from "@/components/pager";
 
-export default async function VisitorsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+const PAGE_SIZE = 50;
+
+export default async function VisitorsPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const session = await requireUser();
-  const q = ((await searchParams).q ?? "").trim().slice(0, 50);
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim().slice(0, 50);
   const t = await getTranslations();
   const { numerals } = await getFormatPrefs();
   const isAdmin = session.role === "ADMIN";
-  const visitors = await tenantDb(session.clientId).visitor.findMany({
-    where: {
-      ...(session.institutionId ? { institutionId: session.institutionId } : {}),
-      ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { mobile: { contains: q.replace(/\D/g, "") || q } }] } : {}),
-    },
-    orderBy: [{ visitCount: "desc" }, { lastVisitAt: "desc" }],
-    take: 200,
-  });
+  const db = tenantDb(session.clientId);
+  const where = {
+    ...(session.institutionId ? { institutionId: session.institutionId } : {}),
+    ...(q ? { OR: [{ name: { contains: literalSearch(q), mode: "insensitive" as const } }, { mobile: { contains: literalSearch(q.replace(/\D/g, "") || q) } }] } : {}),
+  };
+  const total = await db.visitor.count({ where });
+  const pg = paging(total, pageParam(sp.page), PAGE_SIZE);
+  const visitors = await db.visitor.findMany({ where, orderBy: [{ visitCount: "desc" }, { lastVisitAt: "desc" }], skip: pg.skip, take: pg.take });
 
   return (
     <div className="space-y-6">
@@ -53,6 +57,7 @@ export default async function VisitorsPage({ searchParams }: { searchParams: Pro
           }))}
         />
       </Card>
+      <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/gate/visitors?${q ? `q=${encodeURIComponent(q)}&` : ""}page=${n}`} />
     </div>
   );
 }

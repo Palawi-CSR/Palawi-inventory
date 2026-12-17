@@ -4,16 +4,17 @@ import { parseEntry } from "./entry-form.ts";
 
 const today = "2026-10-31";
 
-test("grain entry: child count and at least one quantity per line are required", () => {
-  const r = parseEntry("grain", { date: "2026-10-30", lines: { 0: { itemId: "rice", inQty: "", outQty: "" } } }, "STORE_USER", today);
+test("grain entry: consumption only; child count and a quantity per line are required", () => {
+  const r = parseEntry("grain", { date: "2026-10-30", lines: { 0: { itemId: "rice", qty: "" } } }, "STORE_USER", today);
   assert.equal(r.ok, false);
   if (!r.ok) {
     assert.equal(r.errors.childCount, "required");
-    assert.equal(r.errors["lines.0.inQty"], "entries.qtyRequired");
+    assert.equal(r.errors["lines.0.qty"], "entries.qtyRequired");
   }
-  const ok = parseEntry("grain", { date: "2026-10-30", childCount: "30", lines: { 0: { itemId: "rice", inQty: "25", outQty: "4.5" }, 1: { itemId: "", inQty: "" } } }, "STORE_USER", today);
+  // A "received" value sent by an old form is ignored: stock only comes in through Stock in.
+  const ok = parseEntry("grain", { date: "2026-10-30", childCount: "30", lines: { 0: { itemId: "rice", qty: "4.5", inQty: "25" }, 1: { itemId: "", qty: "" } } }, "STORE_USER", today);
   assert.equal(ok.ok, true);
-  if (ok.ok) assert.deepEqual([ok.data.lines.length, ok.data.lines[0].inQty, ok.data.lines[0].outQty, ok.data.childCount], [1, 25, 4.5, 30]);
+  if (ok.ok) assert.deepEqual([ok.data.lines.length, ok.data.lines[0].inQty, ok.data.lines[0].outQty, ok.data.childCount], [1, null, 4.5, 30]);
 });
 
 test("future dates and duplicate items are rejected", () => {
@@ -47,4 +48,36 @@ test("meals need at least one menu; admin-only fields are ignored for store user
   const c = parseEntry("cleaning", { date: today, fields: { workerName: "Roshan", medicalOfficerName: "Dr X" }, lines: { 0: { itemId: "phenyl", qty: "2" } } }, "STORE_USER", today);
   assert.ok(c.ok);
   if (c.ok) assert.equal(c.data.fields.medicalOfficerName, undefined);
+});
+
+test("milk register: ordered litres required; amount worked out from the rate", () => {
+  const bad = parseEntry("milk", { date: "2026-10-30", fields: { milkQty: "0" } }, "STORE_USER", today);
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.equal(bad.errors["fields.milkQty"], "entries.qtyRequired");
+  const ok = parseEntry("milk", { date: "2026-10-30", fields: { milkQty: "12", milkRate: "60", dairyName: "Gokul" } }, "STORE_USER", today);
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.deepEqual([ok.data.fields.milkQty, ok.data.fields.milkAmount, ok.data.lines.length], [12, 720, 0]);
+});
+
+test("'Other' item lines need a name and a unit; the typed unit of a quantity is kept for conversion", () => {
+  const bad = parseEntry("vegetables", { date: "2026-10-30", childCount: "30", lines: { 0: { itemId: "OTHER", qty: "2" } } }, "STORE_USER", today);
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.deepEqual([bad.errors["lines.0.newItemName"], bad.errors["lines.0.newItemUnit"]], ["required", "required"]);
+  const ok = parseEntry(
+    "vegetables",
+    { date: "2026-10-30", childCount: "30", lines: { 0: { itemId: "OTHER", newItemName: "अळू", newItemUnit: "OTHER", newItemUnitOther: "जुडी", qty: "3" }, 1: { itemId: "palak", qty: "500", unit: "g" } } },
+    "STORE_USER",
+    today,
+  );
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.deepEqual([ok.data.lines[0].itemId, ok.data.lines[0].newItemName, ok.data.lines[0].newItemUnit], ["", "अळू", "जुडी"]);
+    assert.equal(ok.data.lines[1].enteredUnit, "g");
+  }
+});
+
+test("fruit source can be 'other'", () => {
+  const r = parseEntry("fruit", { date: "2026-10-30", childCount: "30", lines: { 0: { itemId: "banana", qty: "2", source: "other", donorName: "Farm" } } }, "STORE_USER", today);
+  assert.equal(r.ok, true);
+  if (r.ok) assert.equal(r.data.lines[0].source, "other");
 });

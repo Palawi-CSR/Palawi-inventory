@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { AlertTriangle, Plus, Search, Users } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
-import { formatDate, formatNumber, maskMobile } from "@/lib/format";
+import { formatDate, formatNumber, literalSearch, maskMobile } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { monthRange, validMonth } from "@/lib/ui-data";
 import { dateToDay } from "@/lib/entries";
@@ -12,12 +12,15 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { StatusBadge } from "@/components/status-badge";
+import { Pager, pageParam, paging } from "@/components/pager";
+
+const PAGE_SIZE = 50;
 
 export async function generateMetadata() {
   return { title: (await getTranslations("gate"))("title") };
 }
 
-export default async function GatePage({ searchParams }: { searchParams: Promise<{ month?: string; q?: string }> }) {
+export default async function GatePage({ searchParams }: { searchParams: Promise<{ month?: string; q?: string; page?: string }> }) {
   const session = await requireUser();
   const sp = await searchParams;
   const month = validMonth(sp.month);
@@ -28,16 +31,15 @@ export default async function GatePage({ searchParams }: { searchParams: Promise
   const { start, end } = monthRange(month);
   const isAdmin = session.role === "ADMIN";
 
-  const visits = await db.visit.findMany({
-    where: {
-      ...(session.institutionId ? { institutionId: session.institutionId } : {}),
-      ...(q
-        ? { OR: [{ visitorName: { contains: q, mode: "insensitive" } }, { mobile: { contains: q.replace(/\D/g, "") || q } }] }
-        : { date: { gte: start, lt: end } }),
-    },
-    orderBy: [{ date: "desc" }, { serialNo: "asc" }],
-    take: q ? 200 : 2000,
-  });
+  const where = {
+    ...(session.institutionId ? { institutionId: session.institutionId } : {}),
+    ...(q
+      ? { OR: [{ visitorName: { contains: literalSearch(q), mode: "insensitive" as const } }, { mobile: { contains: literalSearch(q.replace(/\D/g, "") || q) } }] }
+      : { date: { gte: start, lt: end } }),
+  };
+  const total = await db.visit.count({ where });
+  const pg = paging(total, pageParam(sp.page), PAGE_SIZE);
+  const visits = await db.visit.findMany({ where, orderBy: [{ date: "desc" }, { serialNo: "asc" }], skip: pg.skip, take: pg.take });
   const byDay = new Map<string, typeof visits>();
   for (const v of visits) byDay.set(dateToDay(v.date), [...(byDay.get(dateToDay(v.date)) ?? []), v]);
 
@@ -45,10 +47,12 @@ export default async function GatePage({ searchParams }: { searchParams: Promise
     <div className="space-y-6">
       <PageHeader title={t("gate.title")}>
         <div className="flex flex-wrap gap-2">
-          <Link href="/gate/new" className={buttonVariants()}>
-            <Plus size={18} aria-hidden />
-            {t("gate.newVisit")}
-          </Link>
+          {!isAdmin && (
+            <Link href="/gate/new" className={buttonVariants()}>
+              <Plus size={18} aria-hidden />
+              {t("gate.newVisit")}
+            </Link>
+          )}
           <Link href="/gate/visitors" className={buttonVariants({ variant: "outline" })}>
             <Users size={18} aria-hidden />
             {t("gate.visitors")}
@@ -88,7 +92,7 @@ export default async function GatePage({ searchParams }: { searchParams: Promise
                   <span className="w-8 text-sm text-ink-muted">{v.serialNo ?? "–"}</span>
                   <span className="min-w-40 flex-1 font-medium">{v.visitorName}</span>
                   <span className="text-sm text-ink-muted">{isAdmin ? v.mobile : maskMobile(v.mobile)}</span>
-                  <span className="text-sm">{v.purpose ? t(`gate.purposes.${v.purpose}`) : "—"}</span>
+                  <span className="text-sm">{v.purpose === "OTHER" && v.purposeRaw && v.purposeRaw !== "OTHER" ? `${t("gate.purposes.OTHER")}: ${v.purposeRaw}` : v.purpose ? t(`gate.purposes.${v.purpose}`) : "—"}</span>
                   {v.flags.some((f) => f !== "NO_PURPOSE" && f !== "NO_SERIAL") && (
                     <Badge tone="neutral" icon={<AlertTriangle size={14} aria-hidden />}>
                       {t("gate.flagged")}
@@ -101,6 +105,7 @@ export default async function GatePage({ searchParams }: { searchParams: Promise
           </ul>
         </Card>
       ))}
+      <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/gate?month=${month}${q ? `&q=${encodeURIComponent(q)}` : ""}&page=${n}`} />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowLeft, FileDown } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
-import { formatDate, formatINR, formatNumber, maskMobile } from "@/lib/format";
+import { formatDate, formatINR, formatNumber, localText, maskMobile } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
@@ -24,7 +24,7 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
   ]);
   const { done } = await searchParams;
   const t = await getTranslations();
-  const { numerals } = await getFormatPrefs();
+  const { locale, numerals } = await getFormatPrefs();
   const isAdmin = session.role === "ADMIN";
   const row = (label: string, value: React.ReactNode) => (
     <div>
@@ -55,8 +55,8 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
           {row(t("gate.mobile"), isAdmin ? visit.mobile : visit.mobile ? `${maskMobile(visit.mobile)} ${t("gate.masked")}` : null)}
           {isAdmin && row(t("gate.dob"), visit.dob ? formatDate(visit.dob, { numerals }) : null)}
           {row(t("gate.address"), visit.address)}
-          {row(t("gate.purpose"), visit.purpose ? t(`gate.purposes.${visit.purpose}`) : visit.purposeRaw)}
-          {row(t("gate.extraRemark"), visit.extraRemark)}
+          {row(t("gate.purpose"), visit.purpose === "OTHER" && visit.purposeRaw && visit.purposeRaw !== "OTHER" ? `${t("gate.purposes.OTHER")}: ${visit.purposeRaw}` : visit.purpose ? t(`gate.purposes.${visit.purpose}`) : visit.purposeRaw)}
+          {row(t("gate.extraRemark"), localText(visit.extraRemark, locale))}
           {visitor && row(t("gate.visitCount"), formatNumber(visitor.visitCount, { numerals }))}
         </dl>
         {visit.flags.filter((f) => f !== "NO_PURPOSE" && f !== "NO_SERIAL").length > 0 && (
@@ -72,7 +72,7 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             {row(t("donations.type"), t(`donations.types.${d.type}`))}
             {d.amount != null && row(t("donations.amount"), formatINR(d.amount, { numerals }))}
-            {row(t("donations.description"), d.description)}
+            {row(t("donations.description"), localText(d.description, locale))}
             {row(t("donations.receiptNo"), d.receiptNo)}
           </dl>
           <div className="flex flex-wrap gap-2">
