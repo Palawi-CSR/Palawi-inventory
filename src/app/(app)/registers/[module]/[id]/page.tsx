@@ -91,8 +91,7 @@ export default async function EntryPage({
                   ? "—"
                   : f.type === "select"
                     ? t(`expenseCategories.${fields[f.name]}`)
-                    : f.name === "total" || f.name === "perHeadRate" || f.name === "milkRate"
-                      ? formatINR(Number(fields[f.name]), { numerals })
+                    : f.name === "total" || f.name === "perHeadRate"                      ? formatINR(Number(fields[f.name]), { numerals })
                       : f.name === "milkQty"
                         ? `${formatNumber(Number(fields[f.name]), { numerals })} ${t("units.l")}`
                       : f.type === "date"
@@ -101,12 +100,6 @@ export default async function EntryPage({
               </dd>
             </div>
           ))}
-          {module === "milk" && fields.milkAmount != null && (
-            <div>
-              <dt className="text-sm text-ink-muted">{t("milk.amount")}</dt>
-              <dd className="font-medium">{formatINR(Number(fields.milkAmount), { numerals })}</dd>
-            </div>
-          )}
           <div>
             <dt className="text-sm text-ink-muted">{t("entries.createdBy")}</dt>
             <dd className="font-medium">

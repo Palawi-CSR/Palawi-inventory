@@ -133,7 +133,6 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: false,
     header: [
       { name: "milkQty", type: "number", required: true },
-      { name: "milkRate", type: "number" },
       { name: "dairyName", type: "text" },
     ],
     lineExtras: [],

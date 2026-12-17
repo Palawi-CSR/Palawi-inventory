@@ -127,7 +127,7 @@ async function addMilk(): Promise<string[]> {
       module: "milk",
       date,
       status: approved ? "APPROVED" : "PENDING",
-      fields: { milkQty: qty, milkRate: 56, milkAmount: qty * 56, dairyName: "गोकुळ डेअरी / Gokul Dairy" },
+      fields: { milkQty: qty, dairyName: "गोकुळ डेअरी / Gokul Dairy" },
       lines: [],
       createdById: store.id,
       createdByName: store.name,

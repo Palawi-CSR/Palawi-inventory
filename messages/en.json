@@ -377,7 +377,6 @@
       "supplier": "Supplier / donor",
       "reason": "Reason for adjustment",
       "milkQty": "Milk ordered (litres)",
-      "milkRate": "Rate per litre (₹)",
       "dairyName": "Dairy / milkman"
     },
     "otherItem": "Other (not in the list)",
@@ -385,7 +384,8 @@
     "newItemName": "Item name",
     "unitTyped": "Unit",
     "sourceOther": "From",
-    "newItemNoStock": "A new item has no stock yet; record it in Stock in first."
+    "newItemNoStock": "A new item has no stock yet; record it in Stock in first.",
+    "details": "Details"
   },
   "stock": {
     "title": "Stock balances",
@@ -723,9 +723,7 @@
   },
   "milk": {
     "ordered": "Milk",
-    "amount": "Amount",
     "monthTotal": "Milk ordered this month",
-    "monthAmount": "Amount this month",
     "daysOrdered": "Days with milk",
     "perDay": "avg {qty} l/day"
   },
