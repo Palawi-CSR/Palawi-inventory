@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { ActionForm } from "@/components/action-form";
 import { adminFieldsAction, approveEntryAction, deleteEntryAction, rejectEntryAction, unlockEntryAction } from "../../actions";
 import { AdminFieldsForm } from "./admin-fields-form";
+import { unitLabel } from "@/lib/units";
 
 export default async function EntryPage({
   params,
@@ -90,14 +91,22 @@ export default async function EntryPage({
                   ? "—"
                   : f.type === "select"
                     ? t(`expenseCategories.${fields[f.name]}`)
-                    : f.name === "total" || f.name === "perHeadRate"
+                    : f.name === "total" || f.name === "perHeadRate" || f.name === "milkRate"
                       ? formatINR(Number(fields[f.name]), { numerals })
+                      : f.name === "milkQty"
+                        ? `${formatNumber(Number(fields[f.name]), { numerals })} ${t("units.l")}`
                       : f.type === "date"
                         ? formatDate(`${fields[f.name]}T00:00:00Z`, { numerals })
                         : localText(String(fields[f.name]), locale)}
               </dd>
             </div>
           ))}
+          {module === "milk" && fields.milkAmount != null && (
+            <div>
+              <dt className="text-sm text-ink-muted">{t("milk.amount")}</dt>
+              <dd className="font-medium">{formatINR(Number(fields.milkAmount), { numerals })}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-sm text-ink-muted">{t("entries.createdBy")}</dt>
             <dd className="font-medium">
@@ -129,7 +138,7 @@ export default async function EntryPage({
             columns={lineColumns}
             rows={entry.lines.map((l, i) => {
               const it = l.itemId ? names.get(l.itemId) : undefined;
-              const unit = it ? t(`units.${it.unit}`) : "";
+              const unit = it ? unitLabel(t, it.unit) : "";
               const open = opening && l.itemId ? opening.get(l.itemId)?.approved ?? 0 : 0;
               const bal = round(open - (l.outQty ?? 0));
               return {

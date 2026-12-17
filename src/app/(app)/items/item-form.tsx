@@ -2,11 +2,11 @@
 
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
-import { CATEGORIES, UNITS, VEG_GROUPS } from "@/lib/modules";
+import { CATEGORIES, OTHER, UNITS, VEG_GROUPS } from "@/lib/modules";
 import type { ActionState } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/card";
-import { Field, Select } from "@/components/ui/form";
+import { Field, Input, Select } from "@/components/ui/form";
 import { TextField } from "@/components/text-field";
 import { useErrorText } from "@/components/use-error-text";
 
@@ -18,6 +18,9 @@ export function ItemForm({ action, initial }: { action: (p: ActionState, fd: For
   const [state, formAction, pending] = useActionState(action, { ok: false });
   const v = { ...initial, ...(state.ok ? {} : state.values) } as ItemValues;
   const [category, setCategory] = useState(v.category ?? "GRAIN");
+  const standard = (u: string | undefined) => !u || (UNITS as readonly string[]).includes(u);
+  const [unit, setUnit] = useState(standard(v.unit) ? v.unit ?? "kg" : OTHER);
+  const [unitOther, setUnitOther] = useState(standard(v.unit) ? "" : v.unit ?? "");
   const s = { ...state, values: v as Record<string, string> };
   const opt = (l: string) => `${l} (${t("common.optional")})`;
 
@@ -28,7 +31,7 @@ export function ItemForm({ action, initial }: { action: (p: ActionState, fd: For
           <Notice tone={state.ok ? "ok" : "alert"}>{errorText(state.message)}</Notice>
         </div>
       )}
-      <TextField name="code" label={t("items.code")} hint={t("clients.codeHint")} state={s} required />
+      <TextField name="code" label={t("items.code")} hint={t("clients.codeHint")} state={s} required voice={false} />
       <Field id="category" label={t("items.category")} error={errorText(state.errors?.category)}>
         <Select id="category" name="category" value={category} onChange={(e) => setCategory(e.target.value)}>
           {CATEGORIES.map((c) => (
@@ -52,14 +55,20 @@ export function ItemForm({ action, initial }: { action: (p: ActionState, fd: For
         </Field>
       )}
       <Field id="unit" label={t("items.unit")} error={errorText(state.errors?.unit)}>
-        <Select id="unit" name="unit" defaultValue={v.unit ?? "kg"} key={`unit-${v.unit}`}>
+        <Select id="unit" name="unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
           {UNITS.map((u) => (
             <option key={u} value={u}>
               {t(`units.${u}`)}
             </option>
           ))}
+          <option value={OTHER}>{t("common.other")}</option>
         </Select>
       </Field>
+      {unit === OTHER && (
+        <Field id="unitOther" label={t("items.unitOther")}>
+          <Input id="unitOther" name="unitOther" required maxLength={20} value={unitOther} onChange={(e) => setUnitOther(e.target.value)} />
+        </Field>
+      )}
       <TextField name="reorderLevel" label={opt(t("items.reorderLevel"))} state={s} type="number" min={0} step="any" inputMode="decimal" />
       <TextField name="perChildDailyNorm" label={opt(t("items.perChildDailyNorm"))} state={s} type="number" min={0} step="any" inputMode="decimal" />
       <TextField name="location" label={opt(t("items.location"))} state={s} />

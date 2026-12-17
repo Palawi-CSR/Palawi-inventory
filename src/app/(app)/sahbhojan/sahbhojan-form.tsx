@@ -18,6 +18,7 @@ export type SahbhojanValues = {
   reasonNote: string;
   date: string;
   meal: string;
+  mealNote: string;
   followUp: FollowUpChoice;
   followUpCustom: string;
   notes: string;
@@ -72,6 +73,11 @@ export function SahbhojanForm({ initial }: { initial: SahbhojanValues }) {
             ))}
           </Select>
         </Field>
+        {v.meal === "OTHER" && (
+          <Field id="mealNote" label={t("sahbhojan.mealNote")} error={err("mealNote")}>
+            <Input id="mealNote" name="mealNote" required maxLength={100} value={v.mealNote} onChange={set("mealNote")} placeholder={t("sahbhojan.mealNoteHint")} />
+          </Field>
+        )}
         <Field id="followUp" label={t("sahbhojan.followUp")} error={err("followUp")}>
           <Select id="followUp" name="followUp" required value={v.followUp} onChange={set("followUp")}>
             {FOLLOW_UPS.map((f) => (

@@ -7,6 +7,7 @@ import { itemNames, monthRange } from "./ui-data";
 import { formatDate, formatDateTime, formatINR, formatNumber, localText, type AppLocale, type NumeralStyle } from "./format";
 import { round } from "./stock";
 import type { Session } from "./session-token";
+import { unitLabel } from "./units";
 
 export type Report = { title: string; columns: string[]; rows: string[][] };
 
@@ -27,7 +28,7 @@ export async function registerReport(session: Session, module: ModuleKey, month:
       : t(`status.${e.status}`);
   const item = (id: string | null) => {
     const it = id ? names.get(id) : undefined;
-    return it ? `${it.name} (${t(`units.${it.unit}`)})` : "";
+    return it ? `${it.name} (${unitLabel(t, it.unit)})` : "";
   };
   const title = t(`modules.${module}`);
 
@@ -39,6 +40,33 @@ export async function registerReport(session: Session, module: ModuleKey, month:
         const f = (e.fields ?? {}) as Record<string, unknown>;
         return [d(e.date), n(e.childCount), ...cfg.header.map((h) => localText(String(f[h.name] ?? ""), locale)), localText(e.remarks, locale), e.createdByName, approval(e)];
       }),
+    };
+  }
+  if (module === "milk") {
+    // Date-wise milk ordered, with the month total as the last row (rejected entries are left out of the total).
+    let qty = 0;
+    let amount = 0;
+    const rows = entries.map((e) => {
+      const f = (e.fields ?? {}) as Record<string, string | number | null>;
+      if (e.status !== "REJECTED") {
+        qty += Number(f.milkQty ?? 0);
+        amount += Number(f.milkAmount ?? 0);
+      }
+      return [
+        d(e.date),
+        n(f.milkQty as number | null),
+        f.milkRate != null ? formatINR(Number(f.milkRate), { numerals }) : "",
+        f.milkAmount != null ? formatINR(Number(f.milkAmount), { numerals }) : "",
+        localText(String(f.dairyName ?? ""), locale),
+        e.createdByName,
+        approval(e),
+      ];
+    });
+    if (rows.length) rows.push([t("milk.monthTotal"), n(round(qty)), "", amount ? formatINR(round(amount), { numerals }) : "", "", "", ""]);
+    return {
+      title,
+      columns: [t("entries.date"), `${t("entries.fields.milkQty")}`, t("entries.fields.milkRate"), t("milk.amount"), t("entries.fields.dairyName"), t("entries.createdBy"), t("entries.approval")],
+      rows,
     };
   }
   if (module === "expenses") {

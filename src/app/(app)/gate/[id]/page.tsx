@@ -55,7 +55,7 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
           {row(t("gate.mobile"), isAdmin ? visit.mobile : visit.mobile ? `${maskMobile(visit.mobile)} ${t("gate.masked")}` : null)}
           {isAdmin && row(t("gate.dob"), visit.dob ? formatDate(visit.dob, { numerals }) : null)}
           {row(t("gate.address"), visit.address)}
-          {row(t("gate.purpose"), visit.purpose ? t(`gate.purposes.${visit.purpose}`) : visit.purposeRaw)}
+          {row(t("gate.purpose"), visit.purpose === "OTHER" && visit.purposeRaw && visit.purposeRaw !== "OTHER" ? `${t("gate.purposes.OTHER")}: ${visit.purposeRaw}` : visit.purpose ? t(`gate.purposes.${visit.purpose}`) : visit.purposeRaw)}
           {row(t("gate.extraRemark"), localText(visit.extraRemark, locale))}
           {visitor && row(t("gate.visitCount"), formatNumber(visitor.visitCount, { numerals }))}
         </dl>

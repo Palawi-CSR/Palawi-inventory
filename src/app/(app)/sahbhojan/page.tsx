@@ -12,8 +12,10 @@ import { Badge, Card, CardTitle, Notice, PageHeader } from "@/components/ui/card
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { MonthNav, monthLabel } from "@/components/month-nav";
+import { Pager, pageParam, paging } from "@/components/pager";
 import { RemindersCard } from "./reminders-card";
 import { SahbhojanTabs } from "./tabs";
+import { mealLabel } from "@/lib/sahbhojan-rules";
 
 export async function generateMetadata() {
   return { title: (await getTranslations("sahbhojan"))("title") };
@@ -22,9 +24,9 @@ export async function generateMetadata() {
 const STATUS_TONE = { SCHEDULED: "pending", SERVED: "ok", CANCELLED: "alert" } as const;
 const FOLLOW_TONE = { DUE: "alert", BOOKED: "ok", DECLINED: "neutral" } as const;
 
-export default async function SahbhojanPage({ searchParams }: { searchParams: Promise<{ month?: string; done?: string }> }) {
+export default async function SahbhojanPage({ searchParams }: { searchParams: Promise<{ month?: string; done?: string; page?: string }> }) {
   const session = await requireUser();
-  const { month: m, done } = await searchParams;
+  const { month: m, done, page } = await searchParams;
   const month = validMonth(m);
   const t = await getTranslations();
   const { numerals } = await getFormatPrefs();
@@ -33,8 +35,11 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
   const today = todayIST();
   const canAct = session.role === "STORE_USER";
   const where = session.institutionId ? { institutionId: session.institutionId } : {};
+  const monthWhere = { ...where, date: { gte: start, lt: end } };
+  const total = await db.sahbhojan.count({ where: monthWhere });
+  const pg = paging(total, pageParam(page), 25);
   const [rows, rem] = await Promise.all([
-    db.sahbhojan.findMany({ where: { ...where, date: { gte: start, lt: end } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
+    db.sahbhojan.findMany({ where: monthWhere, orderBy: [{ date: "asc" }, { createdAt: "asc" }], skip: pg.skip, take: pg.take }),
     sahbhojanReminders(db, session.institutionId, today),
   ]);
   const doneText: Record<string, string> = {
@@ -81,7 +86,7 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
                   {t(`sahbhojan.reasons.${r.reason}`)}
                   {r.reasonNote && <span className="block text-ink-muted">{r.reasonNote}</span>}
                 </span>,
-                t(`sahbhojan.meals.${r.meal}`),
+                mealLabel(t, r),
                 <Badge key="s" tone={STATUS_TONE[r.status as keyof typeof STATUS_TONE] ?? "neutral"}>
                   {t(`sahbhojan.statuses.${r.status}`)}
                 </Badge>,
@@ -101,6 +106,7 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
             }))}
           />
         </Card>
+        <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/sahbhojan?month=${month}&page=${n}`} />
       </section>
     </div>
   );

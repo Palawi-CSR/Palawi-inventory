@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { audit } from "./audit";
 import { tenantDb, type TenantDb, type TenantTx } from "./tenant";
-import { MODULES, type ModuleKey } from "./modules";
+import { MODULES, toItemUnit, type ModuleKey } from "./modules";
 import { computeBalances, findShortages, linesToMovements, type Shortage } from "./stock";
 import type { EntryInput } from "./entry-form";
 import type { Session } from "./session-token";
@@ -28,14 +28,64 @@ export async function getBalances(db: TenantDb, institutionId: string, opts: { i
   return computeBalances(rows.map((r) => ({ itemId: r.itemId, direction: r.direction, status: r.status, qty: r._sum.qty ?? 0 })));
 }
 
-async function checkItems(db: TenantDb, module: ModuleKey, input: EntryInput): Promise<string | null> {
-  const ids = [...new Set(input.lines.map((l) => l.itemId))];
-  if (!ids.length) return null;
-  const items = await db.item.findMany({ where: { id: { in: ids }, active: true }, select: { id: true, category: true } });
-  const allowed = new Set(MODULES[module].categories);
-  if (items.length !== ids.length || items.some((i) => !allowed.has(i.category))) return "entries.badItem";
-  return null;
+const NEW_PREFIX = "new:";
+const newKey = (name: string) => `${NEW_PREFIX}${name.trim().toLowerCase()}`;
+
+/**
+ * Checks the chosen items belong to the register, converts quantities typed in another unit (g for an item kept
+ * in kg) and gives "Other" lines a placeholder id. Existing items with the typed name are reused.
+ * Returns the "Other" items still to be added (see addNewItems), or an error key.
+ */
+async function prepareItems(db: TenantDb, module: ModuleKey, input: EntryInput): Promise<{ error: string } | { toAdd: { key: string; name: string; unit: string }[] }> {
+  const cfg = MODULES[module];
+  const allowed = new Set(cfg.categories);
+  const typed = input.lines.filter((l) => l.newItemName);
+  const ids = [...new Set(input.lines.map((l) => l.itemId).filter(Boolean))];
+  const [items, byName] = await Promise.all([
+    ids.length ? db.item.findMany({ where: { id: { in: ids }, active: true }, select: { id: true, category: true, unit: true } }) : [],
+    typed.length ? db.item.findMany({ where: { active: true, category: { in: [...allowed] } }, select: { id: true, nameMr: true, nameEn: true, unit: true } }) : [],
+  ]);
+  if (items.length !== ids.length || items.some((i) => !allowed.has(i.category as never))) return { error: "entries.badItem" };
+  const unitOf = new Map<string, string>(items.map((i) => [i.id, i.unit]));
+  const toAdd = new Map<string, { key: string; name: string; unit: string }>();
+  for (const l of typed) {
+    const name = l.newItemName!.trim();
+    const found = byName.find((i) => i.nameMr.trim().toLowerCase() === name.toLowerCase() || i.nameEn.trim().toLowerCase() === name.toLowerCase());
+    if (found) {
+      l.itemId = found.id;
+      unitOf.set(found.id, found.unit);
+    } else {
+      l.itemId = newKey(name);
+      if (!toAdd.has(l.itemId)) toAdd.set(l.itemId, { key: l.itemId, name, unit: l.newItemUnit || "piece" });
+      unitOf.set(l.itemId, l.newItemUnit || "piece");
+    }
+  }
+  for (const l of input.lines) {
+    const unit = unitOf.get(l.itemId);
+    if (unit && l.enteredUnit && l.enteredUnit !== unit) {
+      if (l.inQty != null) l.inQty = toItemUnit(l.inQty, l.enteredUnit, unit);
+      if (l.outQty != null) l.outQty = toItemUnit(l.outQty, l.enteredUnit, unit);
+      if (l.rate != null) l.amount = Math.round(l.rate * (l.inQty ?? l.outQty ?? 0) * 100) / 100;
+    }
+  }
+  return { toAdd: [...toAdd.values()] };
 }
+
+/** Adds the "Other" items typed in an entry to the item list and puts their ids on the lines. */
+async function addNewItems(session: Session, tx: TenantTx, module: ModuleKey, input: EntryInput, toAdd: { key: string; name: string; unit: string }[]) {
+  const cats = MODULES[module].categories;
+  const category = cats.includes("OTHER" as never) ? "OTHER" : cats[0];
+  for (const n of toAdd) {
+    const item = await tx.item.create({
+      data: { clientId: session.clientId, code: `NEW-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296).toString(36).toUpperCase()}`, nameMr: n.name, nameEn: n.name, category, unit: n.unit },
+    });
+    await audit(session, { action: "create", entity: "Item", entityId: item.id, newValue: { name: n.name, unit: n.unit, category, from: module } }, tx);
+    for (const l of input.lines) if (l.itemId === n.key) l.itemId = item.id;
+  }
+}
+
+/** A new item has no stock, so it can only be added to stock, not taken out. */
+const newItemShort = (shortages: Shortage[]) => shortages.some((s) => s.itemId.startsWith(NEW_PREFIX));
 
 /** Stock that may be used when entering: approved + pending in − pending out of other entries. */
 async function entryShortages(db: TenantDb, institutionId: string, module: ModuleKey, input: EntryInput, excludeEntryId?: string) {
@@ -64,19 +114,22 @@ function movementRows(session: Session, institutionId: string, module: ModuleKey
 }
 
 const linesForDb = (input: EntryInput): Prisma.EntryLineCreateInput[] =>
-  input.lines.map((l) => ({ ...l, expiryDate: l.expiryDate ? dayToDate(l.expiryDate) : null }));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  input.lines.map(({ enteredUnit, newItemName, newItemUnit, ...l }) => ({ ...l, expiryDate: l.expiryDate ? dayToDate(l.expiryDate) : null }));
 
 export async function createEntry(session: Session, module: ModuleKey, input: EntryInput): Promise<EngineResult> {
   if (!MODULES[module].createRoles.includes(session.role)) return { ok: false, error: "common.denied" };
   if (!session.institutionId) return { ok: false, error: "home.noInstitution" };
   const institutionId = session.institutionId;
   const db = tenantDb(session.clientId);
-  const bad = await checkItems(db, module, input);
-  if (bad) return { ok: false, error: bad };
+  const prep = await prepareItems(db, module, input);
+  if ("error" in prep) return { ok: false, error: prep.error };
   const shortages = await entryShortages(db, institutionId, module, input);
+  if (newItemShort(shortages)) return { ok: false, error: "entries.newItemNoStock" };
   if (shortages.length) return { ok: false, error: "entries.insufficient", shortages };
 
   const entry = await db.$transaction(async (tx) => {
+    await addNewItems(session, tx, module, input, prep.toAdd);
     const e = await tx.entry.create({
       data: {
         clientId: session.clientId,
@@ -142,12 +195,14 @@ export async function updateEntry(session: Session, id: string, input: EntryInpu
   // Admin-only header fields keep their value when a store user edits.
   const prevFields = (before.fields ?? {}) as Record<string, string | number | null>;
   for (const f of MODULES[mod].header) if (f.adminOnly && session.role !== "ADMIN") input.fields[f.name] = prevFields[f.name] ?? null;
-  const bad = await checkItems(db, mod, input);
-  if (bad) return { ok: false, error: bad };
+  const prep = await prepareItems(db, mod, input);
+  if ("error" in prep) return { ok: false, error: prep.error };
   const shortages = await entryShortages(db, before.institutionId, mod, input, id);
+  if (newItemShort(shortages)) return { ok: false, error: "entries.newItemNoStock" };
   if (shortages.length) return { ok: false, error: "entries.insufficient", shortages };
 
   await db.$transaction(async (tx) => {
+    await addNewItems(session, tx, mod, input, prep.toAdd);
     await tx.entry.update({
       where: { id },
       data: {

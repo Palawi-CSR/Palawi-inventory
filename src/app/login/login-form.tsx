@@ -28,6 +28,7 @@ export function LoginForm() {
             name="password"
             type={show ? "text" : "password"}
             autoComplete="current-password"
+            voice={false}
             required
             className="pr-12"
           />

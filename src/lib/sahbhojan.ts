@@ -23,12 +23,14 @@ export const sahbhojanSchema = z
     reasonNote: optText(300),
     date: day,
     meal: z.enum(SAHBHOJAN_MEALS, { error: "required" }),
+    mealNote: optText(100),
     followUp: z.enum(FOLLOW_UPS, { error: "required" }),
     followUpCustom: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, "invalid").optional().transform((v) => v || null),
     notes: optText(1000),
     previousId: z.string().optional().transform((v) => v || null),
   })
   .superRefine((v, ctx) => {
+    if (v.meal === "OTHER" && !v.mealNote) ctx.addIssue({ code: "custom", path: ["mealNote"], message: "required" });
     if (v.followUp === "CUSTOM" && !v.followUpCustom) ctx.addIssue({ code: "custom", path: ["followUpCustom"], message: "required" });
   });
 export type SahbhojanInput = z.infer<typeof sahbhojanSchema>;
@@ -56,6 +58,7 @@ export async function createSahbhojan(session: Session, input: SahbhojanInput): 
         reasonNote: input.reasonNote,
         date: dayToDate(input.date),
         meal: input.meal,
+        mealNote: input.meal === "OTHER" ? input.mealNote : null,
         status: "SCHEDULED",
         notes: input.notes,
         ...followUpFields(input),
@@ -87,6 +90,7 @@ export async function updateSahbhojan(session: Session, id: string, input: Sahbh
         reasonNote: input.reasonNote,
         date: dayToDate(input.date),
         meal: input.meal,
+        mealNote: input.meal === "OTHER" ? input.mealNote : null,
         notes: input.notes,
         // A call already made keeps its outcome; otherwise the follow-up follows the new choice.
         ...(before.followUpStatus === "BOOKED" || before.followUpStatus === "DECLINED" ? {} : followUpFields(input)),

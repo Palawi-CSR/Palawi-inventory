@@ -28,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/", label: t("nav.dashboard"), icon: "home" },
     { href: "/registers/grain", label: t("modules.grain"), icon: "wheat", group: reg },
     { href: "/registers/meals", label: t("modules.meals"), icon: "meal", group: reg },
+    { href: "/registers/milk", label: t("modules.milk"), icon: "milk", group: reg },
     { href: "/registers/vegetables", label: t("modules.vegetables"), icon: "carrot", group: reg },
     { href: "/registers/fruit", label: t("modules.fruit"), icon: "apple", group: reg },
     { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: reg },
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
     { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
     { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
+    { href: "/cylinders", label: t("nav.cylinders"), icon: "flame", group: stock },
     { href: "/sahbhojan", label: t("nav.sahbhojan"), icon: "handPlatter", group: stock },
     ...(isAdmin
       ? ([

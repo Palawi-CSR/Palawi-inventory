@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORIES, UNITS, VEG_GROUPS } from "./modules.ts";
+import { CATEGORIES, VEG_GROUPS } from "./modules.ts";
 
 // Error messages are translation keys under "validation.*" (with optional ":param"),
 // rendered by translateError() so every message is bilingual.
@@ -104,7 +104,8 @@ export const itemSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && (VEG_GROUPS as readonly string[]).includes(v) ? v : null)),
-  unit: z.enum(UNITS, { error: "required" }),
+  // A standard unit, or one typed through "Other" (e.g. "जुडी" / bunch).
+  unit: z.string({ error: "required" }).trim().min(1, "required").max(20, "tooLong:20"),
   reorderLevel: optNumber,
   perChildDailyNorm: optNumber,
   trackExpiry: z.string().optional().transform((v) => v === "on"),

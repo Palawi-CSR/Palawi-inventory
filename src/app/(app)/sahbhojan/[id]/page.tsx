@@ -12,6 +12,7 @@ import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { ActionForm } from "@/components/action-form";
 import { callLaterAction, cancelAction, declinedAction, servedAction } from "../actions";
+import { mealLabel } from "@/lib/sahbhojan-rules";
 
 const STATUS_TONE = { SCHEDULED: "pending", SERVED: "ok", CANCELLED: "alert" } as const;
 
@@ -28,7 +29,7 @@ export default async function SahbhojanDetailPage({ params, searchParams }: { pa
   const canAct = session.role === "STORE_USER";
   const back = `/sahbhojan/${s.id}`;
   const reason = s.reasonNote || t(`sahbhojan.reasons.${s.reason}`);
-  const meal = t(`sahbhojan.meals.${s.meal}`);
+  const meal = mealLabel(t, s);
   const day = formatDate(s.date, { numerals });
   const doneText: Record<string, string> = {
     saved: t("sahbhojan.saved"),
@@ -145,7 +146,7 @@ export default async function SahbhojanDetailPage({ params, searchParams }: { pa
                   </Link>
                 ),
                 h.reasonNote || t(`sahbhojan.reasons.${h.reason}`),
-                t(`sahbhojan.meals.${h.meal}`),
+                mealLabel(t, h),
                 t(`sahbhojan.statuses.${h.status}`),
               ],
             }))}

@@ -31,6 +31,7 @@ export default async function EditSahbhojanPage({ params }: { params: Promise<{ 
           reasonNote: s.reasonNote ?? "",
           date: dateToDay(s.date),
           meal: s.meal,
+          mealNote: s.mealNote ?? "",
           followUp: followUpDay ? "CUSTOM" : "NONE",
           followUpCustom: followUpDay,
           notes: s.notes ?? "",

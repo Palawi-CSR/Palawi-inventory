@@ -9,7 +9,7 @@ import { round } from "./stock";
 import type { AppLocale } from "./format";
 
 const DAY = 86400000;
-const DAILY_REGISTERS = ["grain", "meals", "vegetables", "fruit"] as const;
+const DAILY_REGISTERS = ["grain", "meals", "milk", "vegetables", "fruit"] as const;
 
 // Shared by the KPI block and the charts, which render separately within one request.
 const cachedStock = cache((clientId: string, institutionId: string, locale: AppLocale) => stockRows(tenantDb(clientId), institutionId, locale));

@@ -1,7 +1,13 @@
 // Sahbhojan (सहभोजन) rules: choices, follow-up dates and which reminders are due. Pure functions (unit tested).
 
 export const SAHBHOJAN_REASONS = ["BIRTHDAY", "WEDDING_ANNIVERSARY", "MEMORIAL", "FESTIVAL", "OTHER"] as const;
-export const SAHBHOJAN_MEALS = ["DINNER", "LUNCH", "BREAKFAST"] as const;
+export const SAHBHOJAN_MEALS = ["DINNER", "LUNCH", "BREAKFAST", "OTHER"] as const;
+
+type Translate = (key: string) => string;
+/** The meal in words: the typed text for "Other" (e.g. sweets, snacks), otherwise its label. */
+export function mealLabel(t: Translate, s: { meal: string; mealNote?: string | null }): string {
+  return s.meal === "OTHER" && s.mealNote ? s.mealNote : t(`sahbhojan.meals.${s.meal}`);
+}
 export const SAHBHOJAN_STATUSES = ["SCHEDULED", "SERVED", "CANCELLED"] as const;
 /** When to call the donor again. YEAR = some days before the same date next year (the usual case: birthdays, memorials). */
 export const FOLLOW_UPS = ["YEAR", "SIX_MONTHS", "THREE_MONTHS", "CUSTOM", "NONE"] as const;

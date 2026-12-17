@@ -11,6 +11,7 @@ import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { StockBadge } from "@/components/stock-badge";
+import { unitLabel } from "@/lib/units";
 
 export async function generateMetadata() {
   return { title: (await getTranslations("stock"))("title") };
@@ -61,7 +62,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           empty={t("common.noRecords")}
           columns={[t("entries.item"), t("stock.balance"), t("stock.pendingIn"), t("stock.pendingOut"), t("stock.reorderLevel"), t("stock.daysLeft"), t("stock.status")]}
           rows={rows.map((r) => {
-            const unit = t(`units.${r.unit}`);
+            const unit = unitLabel(t, r.unit);
             return {
               key: r.id,
               cells: [

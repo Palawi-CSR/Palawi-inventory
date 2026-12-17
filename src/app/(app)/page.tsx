@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   HandPlatter,
+  Milk,
   DoorOpen,
   IndianRupee,
   PackagePlus,
@@ -30,10 +31,15 @@ import { HeatStrip } from "@/components/heat-strip";
 import { Spinner } from "@/components/ui/spinner";
 import { todayIST } from "@/lib/entry-form";
 import { sahbhojanReminders } from "@/lib/sahbhojan";
+import { loadCylinders } from "@/lib/gas";
+import { storeStatus } from "@/lib/gas-rules";
+import { unitLabel } from "@/lib/units";
+import { mealLabel } from "@/lib/sahbhojan-rules";
 
 const CARDS = [
   { key: "grain", href: "/registers/grain", icon: Wheat, daily: true },
   { key: "meals", href: "/registers/meals", icon: UtensilsCrossed, daily: true },
+  { key: "milk", href: "/registers/milk", icon: Milk, daily: true },
   { key: "vegetables", href: "/registers/vegetables", icon: Carrot, daily: true },
   { key: "fruit", href: "/registers/fruit", icon: Apple, daily: true },
   { key: "personal", href: "/registers/personal", icon: Shirt },
@@ -99,6 +105,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         })}
       </section>
 
+      <Suspense fallback={null}>
+        <GasAlert session={session} />
+      </Suspense>
       <Suspense fallback={null}>
         <SahbhojanCard session={session} numerals={numerals} />
       </Suspense>
@@ -185,7 +194,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               {d.lowStock.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-2">
                   <Link href={`/stock/${s.id}`} className="text-primary-800 hover:underline">
-                    {s.name}: {n(s.balance)} {t(`units.${s.unit}`)}
+                    {s.name}: {n(s.balance)} {unitLabel(t, s.unit)}
                   </Link>
                   <StockBadge status={s.status} />
                 </li>
@@ -221,7 +230,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
   return (
     <section aria-label={t("dashboard.title")} className="grid gap-4 lg:grid-cols-2">
       <ChartCard
-        title={t("dashboarc.stockLevels")}
+        title={t("dashboard.charts.stockLevels")}
         kind="hbar"
         labels={chartLabels}
         alertLabel={t("stockStatus.low")}
@@ -232,7 +241,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.stockLevels.map((s) => ({ label: s.name, balance: s.balance, reorder: s.reorder, alert: s.alert }))}
       />
       <ChartCard
-        title={t("dashboarc.daysLeft")}
+        title={t("dashboard.charts.daysLeft")}
         kind="hbar"
         labels={chartLabels}
         alertLabel={t("stockStatus.low")}
@@ -240,7 +249,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.daysLeft.map((s) => ({ label: s.name, days: s.days, alert: s.alert }))}
       />
       <ChartCard
-        title={t("dashboarc.consumption")}
+        title={t("dashboard.charts.consumption")}
         kind="line"
         unit={t("units.kg")}
         labels={chartLabels}
@@ -251,7 +260,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.consumption.map((c) => ({ label: short(c.day), daily: c.daily, avg7: c.avg7 }))}
       />
       <ChartCard
-        title={t("dashboarc.inOut")}
+        title={t("dashboard.charts.inOut")}
         kind="bar"
         unit={t("units.kg")}
         labels={chartLabels}
@@ -262,7 +271,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.inOut.map((w) => ({ label: short(w.week), in: w.in, out: w.out }))}
       />
       <ChartCard
-        title={t("dashboarc.vegGroups")}
+        title={t("dashboard.charts.vegGroups")}
         kind="hbar"
         unit={t("units.kg")}
         labels={chartLabels}
@@ -270,7 +279,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.vegGroups.map((v) => ({ label: t(`vegGroups.${v.group}`), kg: v.kg }))}
       />
       <ChartCard
-        title={t("dashboarc.fruitSource")}
+        title={t("dashboard.charts.fruitSource")}
         kind="bar"
         labels={chartLabels}
         series={[
@@ -280,7 +289,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.fruit.map((f) => ({ label: month(f.month), purchased: f.purchased, donated: f.donated }))}
       />
       <HeatStrip
-        title={t("dashboarc.mealCompleteness")}
+        title={t("dashboard.charts.mealCompleteness")}
         cells={c.mealCompleteness.map((m) => ({
           key: m.day,
           label: n(Number(m.day.slice(8))),
@@ -295,21 +304,21 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         ]}
       />
       <ChartCard
-        title={t("dashboarc.pendingByModule")}
+        title={t("dashboard.charts.pendingByModule")}
         kind="hbar"
         labels={chartLabels}
         series={[{ key: "count", label: t("status.PENDING") }]}
         rows={c.pendingByModule.map((p) => ({ label: t(`modules.${p.module}`), count: p.count }))}
       />
       <ChartCard
-        title={t("dashboarc.visitorsMonthly")}
+        title={t("dashboard.charts.visitorsMonthly")}
         kind="line"
         labels={chartLabels}
         series={[{ key: "count", label: t("gate.visitCount") }]}
         rows={c.visitsMonthly.map((v) => ({ label: month(v.month), count: v.count }))}
       />
       <ChartCard
-        title={t("dashboarc.purposes")}
+        title={t("dashboard.charts.purposes")}
         kind="hbar"
         labels={chartLabels}
         series={[{ key: "count", label: t("gate.visitCount") }]}
@@ -319,7 +328,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         }))}
       />
       <ChartCard
-        title={t("dashboarc.newRepeat")}
+        title={t("dashboard.charts.newRepeat")}
         kind="bar"
         labels={chartLabels}
         series={[{ key: "count", label: t("gate.visitors") }]}
@@ -329,7 +338,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         ]}
       />
       <HeatStrip
-        title={t("dashboarc.weekday")}
+        title={t("dashboard.charts.weekday")}
         cells={(() => {
           const names = t("dashboard.weekdays").split(",");
           const max = Math.max(1, ...c.weekday);
@@ -337,7 +346,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         })()}
       />
       <ChartCard
-        title={t("dashboarc.donationTypes")}
+        title={t("dashboard.charts.donationTypes")}
         kind="hbar"
         labels={chartLabels}
         series={[{ key: "count", label: t("donations.title") }]}
@@ -351,7 +360,7 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         rows={c.donationsMonthly.map((x) => ({ label: month(x.month), count: x.count }))}
       />
       <ChartCard
-        title={t("dashboarc.expenses")}
+        title={t("dashboard.charts.expenses")}
         kind="hbar"
         unit="₹"
         labels={chartLabels}
@@ -387,8 +396,8 @@ async function SahbhojanCard({ session, numerals }: { session: Session; numerals
   if (!r.upcoming.length && !r.followUps.length && !r.toClose.length) return null;
   const n = (v: number) => formatNumber(v, { numerals });
   const lines = [
-    ...r.followUps.map((x) => ({ id: x.id, alert: true, text: t("sahbhojan.followUpLine", { name: x.donorName, meal: t(`sahbhojan.meals.${x.meal}`), date: formatDate(x.date, { numerals }), reason: x.reasonNote || t(`sahbhojan.reasons.${x.reason}`) }) })),
-    ...r.upcoming.map((x) => ({ id: x.id, alert: false, text: t("sahbhojan.upcomingLine", { date: formatDate(x.date, { numerals }), meal: t(`sahbhojan.meals.${x.meal}`), name: x.donorName, reason: x.reasonNote || t(`sahbhojan.reasons.${x.reason}`) }) })),
+    ...r.followUps.map((x) => ({ id: x.id, alert: true, text: t("sahbhojan.followUpLine", { name: x.donorName, meal: mealLabel(t, x), date: formatDate(x.date, { numerals }), reason: x.reasonNote || t(`sahbhojan.reasons.${x.reason}`) }) })),
+    ...r.upcoming.map((x) => ({ id: x.id, alert: false, text: t("sahbhojan.upcomingLine", { date: formatDate(x.date, { numerals }), meal: mealLabel(t, x), name: x.donorName, reason: x.reasonNote || t(`sahbhojan.reasons.${x.reason}`) }) })),
   ].slice(0, 5);
   return (
     <Card className="space-y-3">
@@ -412,5 +421,18 @@ async function SahbhojanCard({ session, numerals }: { session: Session; numerals
         ))}
       </ul>
     </Card>
+  );
+}
+
+/** Red alert when no full gas cylinder is waiting in store (time to order a refill). */
+async function GasAlert({ session }: { session: Session }) {
+  const cylinders = await loadCylinders(tenantDb(session.clientId), session.institutionId);
+  if (!storeStatus(cylinders.map((c) => c.state)).noSpare) return null;
+  const t = await getTranslations();
+  return (
+    <Link href="/cylinders" className="flex items-center gap-2 rounded-card border border-alert-600 bg-alert-50 p-4 font-medium text-alert-700 hover:underline">
+      <AlertTriangle size={18} aria-hidden />
+      {t("gas.noSpare")}
+    </Link>
   );
 }

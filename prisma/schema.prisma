@@ -319,8 +319,10 @@ model Sahbhojan {
   reasonNote     String?
   /// The day of the meal, stored as 00:00 UTC of that day.
   date           DateTime
-  /// BREAKFAST | LUNCH | DINNER
+  /// BREAKFAST | LUNCH | DINNER | OTHER
   meal           String
+  /// What is given when meal is OTHER (sweets, snacks ...).
+  mealNote       String?
   /// SCHEDULED | SERVED | CANCELLED
   status         String
   notes          String?
@@ -344,6 +346,67 @@ model Sahbhojan {
   @@index([clientId, institutionId, followUpDate])
   @@index([clientId, mobile])
   @@map("sahbhojan")
+}
+
+/// A gas cylinder, tagged with a number painted / stuck on it (1, 2, 3 ...) so each one can be followed.
+model GasCylinder {
+  id            String    @id @default(cuid()) @map("_id")
+  clientId      String
+  institutionId String
+  /// The number written on the cylinder.
+  tag           String
+  /// Number stamped on the cylinder by the gas company (optional).
+  serialNo      String?
+  /// Gas it holds when full, kg (14.2 domestic, 19 commercial ...).
+  capacityKg    Float?
+  /// Usual weight of the empty cylinder, kg; offered when a refill is recorded.
+  emptyWeight   Float?
+  notes         String?
+  active        Boolean   @default(true)
+  createdById   String
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  @@index([clientId, institutionId])
+  @@map("gas_cylinders")
+}
+
+/// One fill of a cylinder, from refill to empty: weighed empty before filling, full after filling, again when the
+/// main stove stops; gas left above the empty weight is burnt on a low flame until the cylinder is empty.
+model GasFill {
+  id            String    @id @default(cuid()) @map("_id")
+  clientId      String
+  institutionId String
+  cylinderId    String
+  /// Days are stored as 00:00 UTC.
+  filledOn      DateTime
+  emptyWeight   Float
+  fullWeight    Float
+  supplier      String?
+  amount        Float?
+  /// Put on the main stove.
+  startedOn     DateTime?
+  /// Main stove stopped; weight then.
+  mainEndOn     DateTime?
+  mainEndWeight Float?
+  /// Completely empty (after low flame, if there was gas left).
+  endedOn       DateTime?
+  endWeight     Float?
+  /// FULL | IN_USE | LOW_FLAME | EMPTY
+  status        String
+  notes         String?
+  createdById   String
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  @@index([clientId, institutionId, filledOn])
+  @@index([clientId, institutionId, endedOn])
+  @@index([cylinderId])
+  @@map("gas_fills")
 }
 
 /// An Excel import. Dry run stores the parsed rows + issues for review; commit creates the records.

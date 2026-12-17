@@ -4,6 +4,7 @@ import { audit } from "./audit";
 import { tenantDb } from "./tenant";
 import { DONATION_TYPES, PURPOSES, visitorKey } from "./gate";
 import { normalizeMobile } from "./format";
+import { OTHER } from "./modules";
 import { approveDonations, approveEntry, createEntry, dayToDate, type EngineResult } from "./entries";
 import type { Session } from "./session-token";
 import type { LineInput } from "./entry-form";
@@ -24,17 +25,24 @@ export const visitSchema = z
       .refine((v) => v !== "BAD", "phone"),
     address: optText(300),
     purpose: z.enum(PURPOSES, { error: "required" }),
+    purposeOther: optText(150),
     extraRemark: optText(500),
     donation: z
       .object({
         type: z.enum(DONATION_TYPES).optional(),
         description: optText(1000),
         amount: z.string().optional().transform((v) => (v?.trim() ? Number(v) : null)).refine((v) => v === null || (Number.isFinite(v) && v > 0), "invalid"),
-        lines: z.record(z.string(), z.object({ itemId: z.string().optional(), qty: z.string().optional() })).optional(),
+        lines: z
+          .record(
+            z.string(),
+            z.object({ itemId: z.string().optional(), qty: z.string().optional(), unit: z.string().optional(), newItemName: z.string().optional(), newItemUnit: z.string().optional(), newItemUnitOther: z.string().optional() }),
+          )
+          .optional(),
       })
       .optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.purpose === "OTHER" && !v.purposeOther) ctx.addIssue({ code: "custom", path: ["purposeOther"], message: "required" });
     if (v.purpose === "DONATION" || v.purpose === "FOOD_MEAL") {
       if (!v.donation?.type) ctx.addIssue({ code: "custom", path: ["donation", "type"], message: "required" });
       if (v.donation?.type === "CASH" && !v.donation.amount) ctx.addIssue({ code: "custom", path: ["donation", "amount"], message: "required" });
@@ -93,7 +101,8 @@ export async function createVisit(session: Session, input: VisitInput, today: st
       mobile: input.mobile,
       address: input.address,
       purpose: input.purpose,
-      purposeRaw: input.purpose,
+      // "Other": what the visitor said, kept as typed.
+      purposeRaw: input.purpose === "OTHER" && input.purposeOther ? input.purposeOther : input.purpose,
       extraRemark: input.extraRemark,
       visitNo: visitor.visitCount,
       flags: [],
@@ -105,9 +114,13 @@ export async function createVisit(session: Session, input: VisitInput, today: st
   if ((input.purpose === "DONATION" || input.purpose === "FOOD_MEAL") && input.donation?.type) {
     let entryId: string | null = null;
     const lines: LineInput[] = Object.values(input.donation.lines ?? {})
-      .filter((l) => l.itemId && l.qty && Number(l.qty) > 0)
+      .filter((l) => l.itemId && (l.itemId !== OTHER || l.newItemName?.trim()) && l.qty && Number(l.qty) > 0)
       .map((l) => ({
-        itemId: l.itemId!,
+        // "Other": a typed item name, found in or added to the item list when the stock-in entry is saved.
+        itemId: l.itemId === OTHER ? "" : l.itemId!,
+        newItemName: l.itemId === OTHER ? l.newItemName?.trim().slice(0, 100) || null : null,
+        newItemUnit: l.itemId === OTHER ? (l.newItemUnit === OTHER ? l.newItemUnitOther?.trim().slice(0, 20) : l.newItemUnit) || "piece" : null,
+        enteredUnit: l.unit || null,
         inQty: Number(l.qty),
         outQty: null,
         kind: "donation",

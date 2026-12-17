@@ -19,7 +19,7 @@ export function NewInstitutionForm() {
       <CardTitle className="mb-4">{t("institutions.add")}</CardTitle>
       {state.ok && state.message && <Notice>{errorText(state.message)}</Notice>}
       <form action={action} className="grid gap-4 sm:grid-cols-2">
-        <TextField name="code" label={t("institutions.code")} hint={t("clients.codeHint")} state={state} required />
+        <TextField name="code" label={t("institutions.code")} hint={t("clients.codeHint")} state={state} required voice={false} />
         <div className="hidden sm:block" />
         <TextField name="nameMr" label={t("institutions.nameMr")} state={state} required lang="mr" />
         <TextField name="nameEn" label={t("institutions.nameEn")} state={state} required lang="en" />

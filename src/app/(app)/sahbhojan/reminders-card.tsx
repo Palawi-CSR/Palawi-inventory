@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { MessageCircle, Phone } from "lucide-react";
 import { formatDate } from "@/lib/format";
-import { whatsappLink } from "@/lib/sahbhojan-rules";
+import { mealLabel, whatsappLink } from "@/lib/sahbhojan-rules";
 import type { SahbhojanReminders } from "@/lib/sahbhojan";
 import { Badge, Card, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,7 +16,7 @@ export async function RemindersCard({ data, today, canAct, numerals, back }: { d
   const t = await getTranslations();
   const d = (day: string) => formatDate(day, { numerals });
   const reason = (r: Row) => r.reasonNote || t(`sahbhojan.reasons.${r.reason}`);
-  const meal = (r: Row) => t(`sahbhojan.meals.${r.meal}`);
+  const meal = (r: Row) => mealLabel(t, r);
   const empty = !data.upcoming.length && !data.toClose.length && !data.followUps.length;
 
   const contact = (r: Row, message: string) => (

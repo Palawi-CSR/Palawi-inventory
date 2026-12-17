@@ -5,7 +5,7 @@
 // demo_records collection, and `--remove` deletes exactly those records again.
 //
 // Run:    node scripts/demo-data.mts                  (add)
-//         node scripts/demo-data.mts --add-sahbhojan  (add only the sample sahbhojan bookings)
+//         node scripts/demo-data.mts --add-missing    (add only sample groups not there yet: sahbhojan, milk, gas)
 //         node scripts/demo-data.mts --remove         (remove all sample records)
 import { randomUUID } from "node:crypto";
 import { PrismaClient, type Prisma } from "@prisma/client";
@@ -42,9 +42,11 @@ if (process.argv.includes("--remove")) {
   const sb = await prisma.sahbhojan.deleteMany({ where: { id: { in: ids("sahbhojan") } } });
   const v = await prisma.visit.deleteMany({ where: { id: { in: ids("visits") } } });
   const vr = await prisma.visitor.deleteMany({ where: { id: { in: ids("visitors") } } });
-  const e = await prisma.entry.deleteMany({ where: { id: { in: ids("entries") } } });
+  const e = await prisma.entry.deleteMany({ where: { id: { in: [...ids("entries"), ...ids("milk_entries")] } } });
+  const gf = await prisma.gasFill.deleteMany({ where: { id: { in: ids("gas_fills") } } });
+  const gc = await prisma.gasCylinder.deleteMany({ where: { id: { in: ids("gas_cylinders") } } });
   if (Object.keys(reg).length) await prisma.$runCommandRaw({ drop: REGISTRY });
-  console.log(`Removed ${e.count} entries, ${m.count} stock movements, ${v.count} visits, ${vr.count} visitors, ${d.count} donations, ${sb.count} sahbhojan, ${a.count} audit rows.`);
+  console.log(`Removed ${e.count} entries, ${m.count} stock movements, ${v.count} visits, ${vr.count} visitors, ${d.count} donations, ${sb.count} sahbhojan, ${gc.count} gas cylinders, ${gf.count} gas fills, ${a.count} audit rows.`);
   await prisma.$disconnect();
   process.exit(0);
 }
@@ -106,14 +108,106 @@ async function addSahbhojan(): Promise<string[]> {
   return ids;
 }
 
-if (process.argv.includes("--add-sahbhojan")) {
-  if ((await registry()).sahbhojan) {
-    console.log("Sample sahbhojan bookings already exist.");
-  } else {
+// Sample milk register: one approved order a day for the last three weeks. (Approved only: a deployment still on
+// older code lists pending entries of every register and would not know this one.)
+async function addMilk(): Promise<string[]> {
+  const [store, admin] = await Promise.all([
+    prisma.user.findFirstOrThrow({ where: { clientId: client.id, role: "STORE_USER", active: true }, orderBy: { createdAt: "asc" } }),
+    prisma.user.findFirstOrThrow({ where: { clientId: client.id, role: "ADMIN", active: true }, orderBy: { createdAt: "asc" } }),
+  ]);
+  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const rows: Prisma.EntryCreateManyInput[] = [];
+  for (let back = 20; back >= 0; back--) {
+    const date = new Date(`${addDays(today, -back)}T00:00:00Z`);
+    const qty = 10 + ((back * 7) % 5); // 10–14 litres
+    const approved = true;
+    rows.push({
+      id: randomUUID(),
+      ...base,
+      module: "milk",
+      date,
+      status: approved ? "APPROVED" : "PENDING",
+      fields: { milkQty: qty, milkRate: 56, milkAmount: qty * 56, dairyName: "गोकुळ डेअरी / Gokul Dairy" },
+      lines: [],
+      createdById: store.id,
+      createdByName: store.name,
+      createdAt: new Date(date.getTime() + 2 * 3600000),
+      ...(approved ? { approvedById: admin.id, approvedByName: admin.name, approvedAt: new Date(date.getTime() + 10 * 3600000) } : {}),
+    });
+  }
+  await prisma.entry.createMany({ data: rows });
+  return rows.map((r) => r.id!);
+}
+
+// Sample gas cylinders numbered 1–6 at different stages: full in store (one short-filled), on the main stove,
+// on low flame, empty, and one never filled; with two months of history.
+async function addGas(): Promise<{ cylinders: string[]; fills: string[] }> {
+  const store = await prisma.user.findFirstOrThrow({ where: { clientId: client.id, role: "STORE_USER", active: true }, orderBy: { createdAt: "asc" } });
+  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const at = (offset: number | null) => (offset === null ? null : new Date(`${addDays(today, offset)}T00:00:00Z`));
+  // [tag, capacity, empty weight, fills: [filled, gas, started, mainEnd, left at main end, ended]] (offsets in days, negative = past)
+  type F = [number, number, number | null, number | null, number | null, number | null];
+  const CYL: [string, number, number, F[]][] = [
+    ["1", 14.2, 15.8, [[-70, 14.2, -68, -48, 0.9, -45], [-40, 14.2, -22, -3, 1.2, null]]],
+    ["2", 14.2, 16.1, [[-60, 14.1, -45, -24, 0.1, -24], [-20, 14.2, -2, null, null, null]]],
+    ["3", 14.2, 15.5, [[-50, 14.2, -24, -6, 0.8, -3]]],
+    ["4", 14.2, 15.9, [[-12, 13.4, null, null, null, null]]],
+    ["5", 14.2, 16.0, [[-35, 14.2, -34, -14, 0.6, -10], [-8, 14.2, null, null, null, null]]],
+    ["6", 19, 18.4, []],
+  ];
+  const cylinders: Prisma.GasCylinderCreateManyInput[] = [];
+  const fills: Prisma.GasFillCreateManyInput[] = [];
+  for (const [tag, capacityKg, emptyWeight, list] of CYL) {
+    const cid = randomUUID();
+    cylinders.push({ id: cid, ...base, tag, capacityKg, emptyWeight, createdById: store.id, createdByName: store.name, createdAt: at(-75)! });
+    for (const [filled, gas, started, mainEnd, left, ended] of list) {
+      const status = ended !== null ? "EMPTY" : mainEnd !== null ? "LOW_FLAME" : started !== null ? "IN_USE" : "FULL";
+      const mainEndWeight = left !== null ? Math.round((emptyWeight + left) * 100) / 100 : null;
+      fills.push({
+        id: randomUUID(),
+        ...base,
+        cylinderId: cid,
+        filledOn: at(filled)!,
+        emptyWeight,
+        fullWeight: Math.round((emptyWeight + gas) * 100) / 100,
+        supplier: "भारत गॅस एजन्सी / Bharat Gas agency",
+        amount: 905,
+        startedOn: at(started),
+        mainEndOn: at(mainEnd),
+        mainEndWeight,
+        endedOn: at(ended),
+        endWeight: ended !== null ? (ended === mainEnd ? mainEndWeight : emptyWeight) : null,
+        status,
+        createdById: store.id,
+        createdByName: store.name,
+        createdAt: at(filled)!,
+      });
+    }
+  }
+  await prisma.gasCylinder.createMany({ data: cylinders });
+  await prisma.gasFill.createMany({ data: fills });
+  return { cylinders: cylinders.map((c) => c.id!), fills: fills.map((f) => f.id!) };
+}
+
+if (process.argv.includes("--add-missing")) {
+  const reg = await registry();
+  const done: string[] = [];
+  if (!reg.sahbhojan) {
     const ids = await addSahbhojan();
     await prisma.$runCommandRaw({ insert: REGISTRY, documents: [{ _id: "sahbhojan", ids }] });
-    console.log(`Added ${ids.length} sahbhojan bookings.`);
+    done.push(`${ids.length} sahbhojan bookings`);
   }
+  if (!reg.milk_entries) {
+    const ids = await addMilk();
+    await prisma.$runCommandRaw({ insert: REGISTRY, documents: [{ _id: "milk_entries", ids }] });
+    done.push(`${ids.length} milk entries`);
+  }
+  if (!reg.gas_cylinders) {
+    const g = await addGas();
+    await prisma.$runCommandRaw({ insert: REGISTRY, documents: [{ _id: "gas_cylinders", ids: g.cylinders }, { _id: "gas_fills", ids: g.fills }] });
+    done.push(`${g.cylinders.length} gas cylinders with ${g.fills.length} fills`);
+  }
+  console.log(done.length ? `Added ${done.join(", ")}.` : "All sample groups already exist.");
   await prisma.$disconnect();
   process.exit(0);
 }
@@ -479,6 +573,8 @@ await prisma.entry.createMany({ data: entries });
 await prisma.stockMovement.createMany({ data: moves });
 await prisma.auditLog.createMany({ data: audits });
 const sahbhojanIds = await addSahbhojan();
+const milkIds = await addMilk();
+const gas = await addGas();
 await prisma.$runCommandRaw({
   insert: REGISTRY,
   documents: [
@@ -488,10 +584,13 @@ await prisma.$runCommandRaw({
     { _id: "visitors", ids: visitorIds },
     { _id: "donations", ids: donationIds },
     { _id: "sahbhojan", ids: sahbhojanIds },
+    { _id: "milk_entries", ids: milkIds },
+    { _id: "gas_cylinders", ids: gas.cylinders },
+    { _id: "gas_fills", ids: gas.fills },
   ],
 });
 
 const perModule = new Map<string, number>();
 for (const e of entries) perModule.set(e.module, (perModule.get(e.module) ?? 0) + 1);
-console.log(`Added ${entries.length} register entries (${[...perModule].map(([m, n]) => `${m} ${n}`).join(", ")}), ${moves.length} stock movements, ${visitIds.length} visits, ${donationIds.length} donations, ${sahbhojanIds.length} sahbhojan bookings.`);
+console.log(`Added ${entries.length} register entries (${[...perModule].map(([m, n]) => `${m} ${n}`).join(", ")}), ${moves.length} stock movements, ${visitIds.length} visits, ${donationIds.length} donations, ${sahbhojanIds.length} sahbhojan bookings, ${milkIds.length} milk entries, ${gas.cylinders.length} gas cylinders.`);
 await prisma.$disconnect();

@@ -2,6 +2,7 @@ import "server-only";
 import type { TenantDb } from "./tenant";
 import { round } from "./stock";
 import { localName, type AppLocale } from "./format";
+import { REGISTER_ONLY_ITEM_CODES } from "./modules";
 import { monthRange } from "./ui-data";
 
 export type StatementRow = { id: string; name: string; unit: string; category: string; opening: number; received: number; consumed: number; closing: number };
@@ -10,7 +11,7 @@ export type StatementRow = { id: string; name: string; unit: string; category: s
 export async function monthlyStatement(db: TenantDb, institutionId: string, month: string, locale: AppLocale): Promise<StatementRow[]> {
   const { start, end } = monthRange(month);
   const [items, before, during] = await Promise.all([
-    db.item.findMany({ where: { category: { notIn: ["VEGETABLE", "FRUIT"] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
+    db.item.findMany({ where: { category: { notIn: ["VEGETABLE", "FRUIT"] }, code: { notIn: [...REGISTER_ONLY_ITEM_CODES] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
     db.stockMovement.groupBy({ by: ["itemId", "direction"], where: { institutionId, status: "APPROVED", date: { lt: start } }, _sum: { qty: true } }),
     db.stockMovement.groupBy({ by: ["itemId", "direction"], where: { institutionId, status: "APPROVED", date: { gte: start, lt: end } }, _sum: { qty: true } }),
   ]);

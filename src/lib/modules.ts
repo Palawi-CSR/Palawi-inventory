@@ -6,6 +6,7 @@ export type Role = "STORE_USER" | "ADMIN";
 export const MODULE_KEYS = [
   "grain",
   "meals",
+  "milk",
   "vegetables",
   "fruit",
   "personal",
@@ -73,7 +74,24 @@ export const CATEGORIES = [
   "OTHER",
 ] as const;
 export const VEG_GROUPS = ["LEAFY", "FRUIT_VEG", "ROOTS", "MASALA"] as const;
-export const UNITS = ["kg", "g", "l", "ml", "piece", "packet", "set", "dozen", "bag", "cylinder"] as const;
+// Nag (piece), kg and g are the units used most, so they come first.
+export const UNITS = ["piece", "kg", "g", "l", "ml", "packet", "dozen", "bag", "set", "cylinder"] as const;
+/** Units a quantity may be typed in for an item kept in a given unit (e.g. 250 g of an item kept in kg). */
+export const UNIT_ALTERNATIVES: Record<string, Record<string, number>> = {
+  kg: { kg: 1, g: 0.001 },
+  g: { g: 1, kg: 1000 },
+  l: { l: 1, ml: 0.001 },
+  ml: { ml: 1, l: 1000 },
+};
+/** Converts a quantity typed in `entered` units to the item's own unit. Unknown pairs are left as they are. */
+export function toItemUnit(qty: number, entered: string | null | undefined, itemUnit: string): number {
+  const factor = entered ? UNIT_ALTERNATIVES[itemUnit]?.[entered] : undefined;
+  return factor ? Math.round(qty * factor * 1e6) / 1e6 : qty;
+}
+/** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
+export const OTHER = "OTHER";
+/** Items with their own register instead of the stock ledger (milk is only ordered, never counted out). */
+export const REGISTER_ONLY_ITEM_CODES = ["MILK"] as const;
 export const EXPENSE_CATEGORIES = ["SERVICE", "PURCHASE", "MAINTENANCE", "UTILITY", "MEDICAL", "OTHER"] as const;
 
 const PROVISIONS = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS"] as const;
@@ -103,6 +121,20 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "lunch", type: "textarea" },
       { name: "snack", type: "textarea" },
       { name: "dinner", type: "textarea" },
+    ],
+    lineExtras: [],
+    createRoles: STORE,
+    listed: true,
+  },
+  milk: {
+    key: "milk",
+    categories: [],
+    lineMode: "none",
+    childCount: false,
+    header: [
+      { name: "milkQty", type: "number", required: true },
+      { name: "milkRate", type: "number" },
+      { name: "dairyName", type: "text" },
     ],
     lineExtras: [],
     createRoles: STORE,

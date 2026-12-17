@@ -5,6 +5,7 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { validMonth } from "@/lib/ui-data";
 import { monthlyStatement } from "@/lib/statement";
 import { xlsxResponse } from "@/lib/xlsx";
+import { unitLabel } from "@/lib/units";
 
 export async function GET(req: Request) {
   const session = await getSession();
@@ -17,6 +18,6 @@ export async function GET(req: Request) {
     `stock-statement-${month}.xlsx`,
     [`${t("stock.statement")} — ${month}`],
     [t("entries.item"), t("entries.unit"), t("stock.category"), t("stock.opening"), t("stock.received"), t("stock.consumed"), t("stock.closing")],
-    rows.map((r) => [r.name, t(`units.${r.unit}`), t(`categories.${r.category}`), r.opening, r.received, r.consumed, r.closing]),
+    rows.map((r) => [r.name, unitLabel(t, r.unit), t(`categories.${r.category}`), r.opening, r.received, r.consumed, r.closing]),
   );
 }

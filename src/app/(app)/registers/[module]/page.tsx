@@ -5,7 +5,8 @@ import { FileSpreadsheet, Plus, Printer } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
 import { isModuleKey, MODULES } from "@/lib/modules";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatINR, formatNumber } from "@/lib/format";
+import { round } from "@/lib/stock";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames, monthRange, validMonth } from "@/lib/ui-data";
 import { summarise } from "@/lib/entry-view";
@@ -14,6 +15,9 @@ import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
 import { MonthNav, monthLabel } from "@/components/month-nav";
+import { Pager, pageParam, paging } from "@/components/pager";
+
+const PAGE_SIZE = 25;
 
 export async function generateMetadata({ params }: { params: Promise<{ module: string }> }) {
   const { module } = await params;
@@ -28,7 +32,7 @@ export default async function RegisterPage({
   searchParams,
 }: {
   params: Promise<{ module: string }>;
-  searchParams: Promise<{ month?: string; status?: string; done?: string }>;
+  searchParams: Promise<{ month?: string; status?: string; done?: string; page?: string }>;
 }) {
   const { module } = await params;
   if (!isModuleKey(module)) notFound();
@@ -42,18 +46,32 @@ export default async function RegisterPage({
   const db = tenantDb(session.clientId);
   const { start, end } = monthRange(month);
 
-  const [entries, names] = await Promise.all([
-    db.entry.findMany({
-      where: {
-        module,
-        date: { gte: start, lt: end },
-        ...(session.institutionId ? { institutionId: session.institutionId } : {}),
-        ...(status ? { status } : {}),
-      },
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    }),
+  const where = {
+    module,
+    date: { gte: start, lt: end },
+    ...(session.institutionId ? { institutionId: session.institutionId } : {}),
+    ...(status ? { status } : {}),
+  };
+  const total = await db.entry.count({ where });
+  const pg = paging(total, pageParam(sp.page), PAGE_SIZE);
+  const [entries, names, milkMonth] = await Promise.all([
+    db.entry.findMany({ where, orderBy: [{ date: "desc" }, { createdAt: "desc" }], skip: pg.skip, take: pg.take }),
     itemNames(db, locale),
+    // Milk: the whole month's ordered quantity, whatever page is shown.
+    module === "milk" ? db.entry.findMany({ where: { ...where, status: status ?? { not: "REJECTED" } }, select: { date: true, fields: true } }) : null,
   ]);
+  const milk = milkMonth
+    ? milkMonth.reduce(
+        (a, e) => {
+          const f = (e.fields ?? {}) as Record<string, unknown>;
+          a.qty += Number(f.milkQty ?? 0);
+          a.amount += Number(f.milkAmount ?? 0);
+          a.days.add(dateToDay(e.date));
+          return a;
+        },
+        { qty: 0, amount: 0, days: new Set<string>() },
+      )
+    : null;
 
   const summaries = new Map(await Promise.all(entries.map(async (e) => [e.id, await summarise(e, names, numerals)] as const)));
   const byDay = new Map<string, typeof entries>();
@@ -100,6 +118,28 @@ export default async function RegisterPage({
         </nav>
       </div>
 
+      {milk && (
+        <section aria-label={t("milk.monthTotal")} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="rounded-card border border-primary-100 bg-white p-4">
+            <p className="text-sm text-ink-muted">{t("milk.monthTotal")}</p>
+            <p className="text-2xl font-semibold text-primary-800">
+              {formatNumber(round(milk.qty), { numerals })} {t("units.l")}
+            </p>
+          </div>
+          <div className="rounded-card border border-primary-100 bg-white p-4">
+            <p className="text-sm text-ink-muted">{t("milk.monthAmount")}</p>
+            <p className="text-2xl font-semibold text-primary-800">{milk.amount ? formatINR(round(milk.amount), { numerals }) : "—"}</p>
+          </div>
+          <div className="rounded-card border border-primary-100 bg-white p-4">
+            <p className="text-sm text-ink-muted">{t("milk.daysOrdered")}</p>
+            <p className="text-2xl font-semibold text-primary-800">
+              {formatNumber(milk.days.size, { numerals })}
+              {milk.days.size > 0 && <span className="ml-2 text-base font-normal text-ink-muted">{t("milk.perDay", { qty: formatNumber(round(milk.qty / milk.days.size), { numerals }) })}</span>}
+            </p>
+          </div>
+        </section>
+      )}
+
       {entries.length === 0 ? (
         <Card>
           <p className="text-ink-muted">{t("entries.noEntries")}</p>
@@ -134,6 +174,7 @@ export default async function RegisterPage({
           ))}
         </div>
       )}
+      <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/registers/${module}?${q}${status ? `&status=${status}` : ""}&page=${n}`} />
     </div>
   );
 }

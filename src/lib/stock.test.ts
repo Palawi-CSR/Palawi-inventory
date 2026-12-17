@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeBalances, daysOfStock, findShortages, linesToMovements, stockStatus } from "./stock.ts";
+import { toItemUnit } from "./modules.ts";
 
 test("grain register only consumes: OUT consumption, never IN", () => {
   assert.deepEqual(linesToMovements("grain", [{ itemId: "rice", inQty: 25, outQty: 4.5 }]), [
@@ -78,4 +79,12 @@ test("status and days of stock", () => {
   assert.equal(stockStatus(6, null), "ok");
   assert.equal(daysOfStock(30, 60, 30), 15);
   assert.equal(daysOfStock(30, 0, 30), null);
+});
+
+test("quantities typed in g or ml are converted to the item's kg or litre", () => {
+  assert.equal(toItemUnit(250, "g", "kg"), 0.25);
+  assert.equal(toItemUnit(1.5, "kg", "g"), 1500);
+  assert.equal(toItemUnit(500, "ml", "l"), 0.5);
+  assert.equal(toItemUnit(3, "piece", "kg"), 3);
+  assert.equal(toItemUnit(3, null, "kg"), 3);
 });

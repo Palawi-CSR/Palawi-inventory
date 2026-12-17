@@ -10,6 +10,7 @@ import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { MonthNav, monthLabel } from "@/components/month-nav";
+import { unitLabel } from "@/lib/units";
 
 export default async function StatementPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const session = await requireUser();
@@ -35,7 +36,7 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
           columns={[t("entries.item"), t("stock.category"), t("stock.opening"), t("stock.received"), t("stock.consumed"), t("stock.closing")]}
           rows={rows.map((r) => ({
             key: r.id,
-            cells: [`${r.name} (${t(`units.${r.unit}`)})`, t(`categories.${r.category}`), n(r.opening), n(r.received), n(r.consumed), <strong key="c">{n(r.closing)}</strong>],
+            cells: [`${r.name} (${unitLabel(t, r.unit)})`, t(`categories.${r.category}`), n(r.opening), n(r.received), n(r.consumed), <strong key="c">{n(r.closing)}</strong>],
           }))}
         />
       </Card>

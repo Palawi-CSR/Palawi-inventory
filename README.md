@@ -9,12 +9,16 @@ one client's data is never visible to another.
 | Area | Store User | Admin |
 |---|---|---|
 | **Registers** — grain & provisions, meals, vegetables, fruit, monthly personal items, cleaning supplies, utensils/bedding/stationery, expenses, stock in (purchase / donation / opening) | Enter, edit or delete own entries while pending | View all, approve / reject (reason) / unlock (reason), approve a whole day, record medical officer verification, stock adjustments |
+| **Milk register** — only milk ordered (litres, rate, dairy) per day; no "used" entry. The register shows the month's total litres, amount and average per day; print / Excel end with the month total. Milk is not a stock item | Record, edit own pending entries | View, approve / reject |
+| **Gas cylinders** — each cylinder has a number painted / stuck on it (1, 2, 3 …). Per fill: weight empty before filling and full after (gas = difference), put on the stove, weight when the main stove stops (more than the empty weight → low flame), empty. Short fills against capacity and "no full cylinder in store" are red alerts. Month summary: refills, gas filled / used, cost, days a cylinder lasts | Add cylinders, record each step, undo the last step | View |
 | **Stock** — balances (approved only, pending shown separately), item ledger, days of stock left, low/out alerts (red), monthly statement + Excel | View | View, item master (add / edit / deactivate) |
 | **Gate register** — visits by date, visitor profiles (de-duplicated by mobile + name), donation visits create a Donation and a pending stock-in entry | Record visits; mobiles masked, DOB hidden | Full view, approve / reject |
 | **Sahbhojan (सहभोजन)** — meal donors: name, mobile, reason, date, meal. Reminders for meals in the next 7 days, meals not yet marked served, and follow-up calls ("last time you gave a meal on … — would you like to give it this time too?"), with Call and WhatsApp links. Default follow-up is 15 days before the same date next year (or 6 / 3 months, a chosen date, none). "Book again" pre-fills the new booking and closes the call | Add, edit, mark served / cancelled, record call outcome (book again, call later in 7 days, not this time) | View |
 | **Donations & receipts** (tab under Sahbhojan) — list, bilingual **PDF receipt** (only after approval, numbered `PALAWI/2026-27/0001`) | View | View |
 | **Excel import** — upload → dry-run review (flags, note rows) → import → rollback | — | Yes |
 | **Dashboard** — KPIs, today's tasks, low stock, clickable register cards | Reduced | + charts (each with table view and CSV), recent activity |
+| **Data entry helpers** — every drop-down has an "Other" choice where it makes sense (a new item is added to the item list with the typed name; a custom unit; other purpose / meal / source); a microphone on text boxes for Marathi or English voice typing (Chrome / Edge / Android); units nag, kg, g first, and a quantity can be typed in g for an item kept in kg (or ml for l) | Yes | Yes |
+| **Lists** — month by month with page numbers (registers, gate, visitors, Sahbhojan, donations, cylinders, item ledger, audit log) | Yes | Yes |
 | **Print / Excel** — every register prints in a paper-book layout; the "अधिक्षकाची सही" column becomes "Approved by … on …" | Yes | Yes |
 
 No child records are kept (client decision): the daily child count is a number on each entry, and personal items are recorded by item and quantity.
@@ -49,7 +53,7 @@ To load the gate register, sign in as admin → **Excel import** → upload `Gat
 | `npm run typecheck` / `lint` | `tsc --noEmit` / ESLint |
 | `npm run db:push` | Sync Prisma schema (collections, indexes) to MongoDB |
 | `npm run db:seed` | Idempotent seed |
-| `node scripts/demo-data.mts` | Adds sample records (15+ per register, gate visits, donations, 17 sahbhojan bookings) for training and demos. Their ids are kept in the `demo_records` collection; `--remove` deletes exactly those again; `--add-sahbhojan` adds only the sahbhojan samples (for a database that already has the others) |
+| `node scripts/demo-data.mts` | Adds sample records (15+ per register, gate visits, donations, 17 sahbhojan bookings, 21 milk entries, 6 gas cylinders with history) for training and demos. Their ids are kept in the `demo_records` collection; `--remove` deletes exactly those again; `--add-missing` adds only the sample groups a database does not have yet |
 | `npm run palette` / `icons` | Re-extract colour tokens / PWA icons from `public/palawi-logo.png` |
 
 ## Deploying on Vercel

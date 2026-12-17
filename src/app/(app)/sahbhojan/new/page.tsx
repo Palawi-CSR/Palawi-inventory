@@ -9,6 +9,7 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { sameDateNextYear } from "@/lib/sahbhojan-rules";
 import { Notice, PageHeader } from "@/components/ui/card";
 import { SahbhojanForm, type SahbhojanValues } from "../sahbhojan-form";
+import { mealLabel } from "@/lib/sahbhojan-rules";
 
 export async function generateMetadata() {
   return { title: (await getTranslations("sahbhojan"))("add") };
@@ -36,6 +37,7 @@ export default async function NewSahbhojanPage({ searchParams }: { searchParams:
     reasonNote: previous?.reasonNote ?? "",
     date,
     meal: previous?.meal ?? "DINNER",
+    mealNote: previous?.mealNote ?? "",
     followUp: "YEAR",
     followUpCustom: "",
     notes: "",
@@ -45,7 +47,7 @@ export default async function NewSahbhojanPage({ searchParams }: { searchParams:
       <PageHeader title={previous ? t("sahbhojan.bookAgain") : t("sahbhojan.add")} />
       {previous && (
         <Notice>
-          {t("sahbhojan.lastTime")}: {formatDate(previous.date, { numerals })} — {t(`sahbhojan.meals.${previous.meal}`)} ({previous.reasonNote || t(`sahbhojan.reasons.${previous.reason}`)})
+          {t("sahbhojan.lastTime")}: {formatDate(previous.date, { numerals })} — {mealLabel(t, previous)} ({previous.reasonNote || t(`sahbhojan.reasons.${previous.reason}`)})
         </Notice>
       )}
       <SahbhojanForm initial={initial} />

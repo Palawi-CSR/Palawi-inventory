@@ -11,9 +11,18 @@ import { Card, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
+import { MonthNav, monthLabel } from "@/components/month-nav";
+import { Pager, pageParam, paging } from "@/components/pager";
+import { validMonth } from "@/lib/ui-data";
+import { dateToDay } from "@/lib/entries";
 
-export default async function ItemLedgerPage({ params }: { params: Promise<{ itemId: string }> }) {
+const PAGE_SIZE = 50;
+import { unitLabel } from "@/lib/units";
+
+export default async function ItemLedgerPage({ params, searchParams }: { params: Promise<{ itemId: string }>; searchParams: Promise<{ month?: string; page?: string }> }) {
   const { itemId } = await params;
+  const sp = await searchParams;
+  const month = validMonth(sp.month);
   const session = await requireUser();
   const db = tenantDb(session.clientId);
   const item = await db.item.findFirst({ where: { id: itemId } });
@@ -30,6 +39,10 @@ export default async function ItemLedgerPage({ params }: { params: Promise<{ ite
     return { m, balance: running };
   });
   const n = (v: number) => formatNumber(v, { numerals });
+  // The running balance runs over all history; the table shows one month, newest first, a page at a time.
+  const inMonth = rows.filter(({ m }) => dateToDay(m.date).slice(0, 7) === month).reverse();
+  const pg = paging(inMonth.length, pageParam(sp.page), PAGE_SIZE);
+  const shown = inMonth.slice(pg.skip, pg.skip + pg.take);
 
   return (
     <div className="space-y-6">
@@ -38,11 +51,12 @@ export default async function ItemLedgerPage({ params }: { params: Promise<{ ite
         {t("stock.title")}
       </Link>
       <PageHeader title={t("stock.ledgerTitle", { item: localName(item, locale) })} intro={t("entries.pendingNote")} />
+      <MonthNav base={`/stock/${itemId}`} month={month} label={monthLabel(month, numerals)} />
       <Card className="p-0 sm:p-0">
         <DataTable
           empty={t("stock.noMovements")}
           columns={[t("entries.date"), t("stock.register"), t("stock.type"), t("stock.in"), t("stock.out"), t("stock.runningBalance"), t("entries.status")]}
-          rows={rows.reverse().map(({ m, balance }) => ({
+          rows={shown.map(({ m, balance }) => ({
             key: m.id,
             cells: [
               formatDate(m.date, { numerals }),
@@ -52,12 +66,13 @@ export default async function ItemLedgerPage({ params }: { params: Promise<{ ite
               t(`kinds.${m.type}`),
               m.direction === "IN" ? n(m.qty) : "",
               m.direction === "OUT" ? n(m.qty) : "",
-              m.status === "APPROVED" ? `${n(balance)} ${t(`units.${item.unit}`)}` : "—",
+              m.status === "APPROVED" ? `${n(balance)} ${unitLabel(t, item.unit)}` : "—",
               <StatusBadge key="s" status={m.status} />,
             ],
           }))}
         />
       </Card>
+      <Pager page={pg.current} pages={pg.pages} total={inMonth.length} numerals={numerals} href={(p) => `/stock/${itemId}?month=${month}&page=${p}`} />
     </div>
   );
 }

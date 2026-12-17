@@ -12,21 +12,24 @@ import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { SahbhojanTabs } from "../sahbhojan/tabs";
+import { Pager, pageParam, paging } from "@/components/pager";
 
 export async function generateMetadata() {
   return { title: (await getTranslations("donations"))("title") };
 }
 
-export default async function DonationsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function DonationsPage({ searchParams }: { searchParams: Promise<{ month?: string; page?: string }> }) {
   const session = await requireUser();
-  const month = validMonth((await searchParams).month);
+  const sp = await searchParams;
+  const month = validMonth(sp.month);
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   const { start, end } = monthRange(month);
-  const donations = await tenantDb(session.clientId).donation.findMany({
-    where: { date: { gte: start, lt: end }, ...(session.institutionId ? { institutionId: session.institutionId } : {}) },
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-  });
+  const db = tenantDb(session.clientId);
+  const where = { date: { gte: start, lt: end }, ...(session.institutionId ? { institutionId: session.institutionId } : {}) };
+  const total = await db.donation.count({ where });
+  const pg = paging(total, pageParam(sp.page), 25);
+  const donations = await db.donation.findMany({ where, orderBy: [{ date: "desc" }, { createdAt: "desc" }], skip: pg.skip, take: pg.take });
 
   return (
     <div className="space-y-6">
@@ -67,6 +70,7 @@ export default async function DonationsPage({ searchParams }: { searchParams: Pr
           }))}
         />
       </Card>
+      <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/donations?month=${month}&page=${n}`} />
     </div>
   );
 }
