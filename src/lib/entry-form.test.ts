@@ -54,9 +54,10 @@ test("milk register: ordered litres required; amount worked out from the rate", 
   const bad = parseEntry("milk", { date: "2026-10-30", fields: { milkQty: "0" } }, "STORE_USER", today);
   assert.equal(bad.ok, false);
   if (!bad.ok) assert.equal(bad.errors["fields.milkQty"], "entries.qtyRequired");
+  // A price sent anyway is not a milk field, so it is not stored.
   const ok = parseEntry("milk", { date: "2026-10-30", fields: { milkQty: "12", milkRate: "60", dairyName: "Gokul" } }, "STORE_USER", today);
   assert.equal(ok.ok, true);
-  if (ok.ok) assert.deepEqual([ok.data.fields.milkQty, ok.data.fields.milkAmount, ok.data.lines.length], [12, 720, 0]);
+  if (ok.ok) assert.deepEqual([ok.data.fields, ok.data.lines.length], [{ milkQty: 12, dairyName: "Gokul" }, 0]);
 });
 
 test("'Other' item lines need a name and a unit; the typed unit of a quantity is kept for conversion", () => {

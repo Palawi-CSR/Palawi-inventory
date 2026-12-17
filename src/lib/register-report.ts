@@ -45,27 +45,15 @@ export async function registerReport(session: Session, module: ModuleKey, month:
   if (module === "milk") {
     // Date-wise milk ordered, with the month total as the last row (rejected entries are left out of the total).
     let qty = 0;
-    let amount = 0;
     const rows = entries.map((e) => {
       const f = (e.fields ?? {}) as Record<string, string | number | null>;
-      if (e.status !== "REJECTED") {
-        qty += Number(f.milkQty ?? 0);
-        amount += Number(f.milkAmount ?? 0);
-      }
-      return [
-        d(e.date),
-        n(f.milkQty as number | null),
-        f.milkRate != null ? formatINR(Number(f.milkRate), { numerals }) : "",
-        f.milkAmount != null ? formatINR(Number(f.milkAmount), { numerals }) : "",
-        localText(String(f.dairyName ?? ""), locale),
-        e.createdByName,
-        approval(e),
-      ];
+      if (e.status !== "REJECTED") qty += Number(f.milkQty ?? 0);
+      return [d(e.date), n(f.milkQty as number | null), localText(String(f.dairyName ?? ""), locale), e.createdByName, approval(e)];
     });
-    if (rows.length) rows.push([t("milk.monthTotal"), n(round(qty)), "", amount ? formatINR(round(amount), { numerals }) : "", "", "", ""]);
+    if (rows.length) rows.push([t("milk.monthTotal"), n(round(qty)), "", "", ""]);
     return {
       title,
-      columns: [t("entries.date"), `${t("entries.fields.milkQty")}`, t("entries.fields.milkRate"), t("milk.amount"), t("entries.fields.dairyName"), t("entries.createdBy"), t("entries.approval")],
+      columns: [t("entries.date"), t("entries.fields.milkQty"), t("entries.fields.dairyName"), t("entries.createdBy"), t("entries.approval")],
       rows,
     };
   }

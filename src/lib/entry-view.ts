@@ -20,8 +20,7 @@ export async function summarise(e: EntryLike, names: Names, numerals: NumeralSty
       .join(" · ");
   }
   if (e.module === "milk") {
-    const amount = f.milkAmount != null ? ` — ${formatINR(Number(f.milkAmount), { numerals })}` : "";
-    return `${t("milk.ordered")}: ${formatNumber(Number(f.milkQty ?? 0), { numerals })} ${t("units.l")}${amount}${f.dairyName ? ` (${localText(String(f.dairyName), locale)})` : ""}`;
+    return `${t("milk.ordered")}: ${formatNumber(Number(f.milkQty ?? 0), { numerals })} ${t("units.l")}${f.dairyName ? ` (${localText(String(f.dairyName), locale)})` : ""}`;
   }
   if (e.module === "expenses") return `${localText(String(f.description ?? ""), locale)} — ${formatINR(Number(f.total ?? 0), { numerals })}`;
   const qty = (n: number | null) => formatNumber(n ?? 0, { numerals });

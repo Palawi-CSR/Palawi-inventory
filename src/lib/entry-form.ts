@@ -84,9 +84,9 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
     if (fields.total == null) errors["fields.total"] = "required";
   }
   if (module === "meals" && !cfg.header.some((f) => fields[f.name])) errors["fields.breakfast"] = "entries.mealRequired";
-  if (module === "milk" && !errors["fields.milkQty"]) {
-    if (!(typeof fields.milkQty === "number" && fields.milkQty > 0)) errors["fields.milkQty"] = "entries.qtyRequired";
-    else fields.milkAmount = typeof fields.milkRate === "number" ? Math.round(fields.milkQty * fields.milkRate * 100) / 100 : null;
+  // Milk is quantity only (no price): the register just tracks litres ordered per day.
+  if (module === "milk" && !errors["fields.milkQty"] && !(typeof fields.milkQty === "number" && fields.milkQty > 0)) {
+    errors["fields.milkQty"] = "entries.qtyRequired";
   }
 
   const lines: LineInput[] = [];
