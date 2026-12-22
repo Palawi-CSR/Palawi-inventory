@@ -13,6 +13,8 @@ datasource db {
 
 enum Role {
   STORE_USER
+  // Akshay Bhandar (kitchen store): its registers, and accepting material sent to it.
+  BHANDAR_USER
   ADMIN
 }
 

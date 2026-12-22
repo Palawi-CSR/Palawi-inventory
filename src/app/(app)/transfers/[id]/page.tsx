@@ -13,6 +13,7 @@ import { ActionForm } from "@/components/action-form";
 import { TransferStatusBadge } from "@/components/transfer-badges";
 import { ReceiveForm } from "@/components/transfer-forms";
 import { rejectAction } from "../actions";
+import { canReceiveFor } from "@/lib/roles";
 
 export async function generateMetadata() {
   const t = await getTranslations("transfers");
@@ -25,12 +26,14 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const sp = await searchParams;
   const db = tenantDb(session.clientId);
   const tr = await db.transfer.findFirst({ where: { id } });
-  if (!tr) notFound();
+  // The Akshay Bhandar user sees only what was sent to Akshay Bhandar.
+  const bhandar = session.role === "BHANDAR_USER";
+  if (!tr || (bhandar && tr.department !== "AKSHAY_BHANDAR")) notFound();
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   const unit = unitLabel(t, tr.unit);
   const num = (n: number) => formatNumber(n, { numerals });
-  const open = tr.status === "TRANSFERRED" && session.role === "STORE_USER";
+  const open = tr.status === "TRANSFERRED" && canReceiveFor(session.role, tr.department);
   const forStock = tr.department === "AKSHAY_BHANDAR";
 
   // Akshay Bhandar: the stock items it could go in as, with a guess (same name, or what this material became last time).
@@ -60,9 +63,12 @@ export default async function TransferPage({ params, searchParams }: { params: P
 
   return (
     <div className="space-y-6">
-      <Link href={`/transfers?month=${tr.sentAt.toISOString().slice(0, 7)}`} className="inline-flex min-h-11 items-center gap-2 text-primary-700 hover:underline">
+      <Link
+        href={bhandar ? "/receive" : `/transfers?month=${tr.sentAt.toISOString().slice(0, 7)}`}
+        className="inline-flex min-h-11 items-center gap-2 text-primary-700 hover:underline"
+      >
         <ArrowLeft size={18} aria-hidden />
-        {t("transfers.title")}
+        {bhandar ? t("receive.title") : t("transfers.title")}
       </Link>
       <PageHeader title={`${tr.material} → ${t(`departments.${tr.department}`)}`}>
         <TransferStatusBadge status={tr.status} />
@@ -73,7 +79,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
 
       <Card>
         <dl className="grid gap-3 sm:grid-cols-2">
-          {row(t("incoming.gateRef"), <Link href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">{tr.gateRef ?? "—"}</Link>)}
+          {row(t("incoming.gateRef"), bhandar ? tr.gateRef ?? "—" : <Link href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">{tr.gateRef ?? "—"}</Link>)}
           {row(t("incoming.entryDate"), formatDate(tr.gateDate, { numerals }))}
           {row(t("transfers.sentQty"), `${num(tr.sentQty)} ${unit}`)}
           {row(t("transfers.receivedQty"), tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—")}

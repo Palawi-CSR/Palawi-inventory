@@ -8,6 +8,7 @@ import { Field, Select } from "@/components/ui/form";
 import { TextField } from "@/components/text-field";
 import { useErrorText } from "@/components/use-error-text";
 import { createUser } from "./actions";
+import { ROLES } from "@/lib/roles";
 
 export function NewUserForm({ institutions }: { institutions: { id: string; name: string }[] }) {
   const t = useTranslations();
@@ -35,8 +36,11 @@ export function NewUserForm({ institutions }: { institutions: { id: string; name
 
         <Field id="role" label={t("users.role")} error={errorText(state.errors?.role)}>
           <Select id="role" name="role" defaultValue={v?.role ?? "STORE_USER"} key={`role-${v?.role}`}>
-            <option value="STORE_USER">{t("roles.STORE_USER")}</option>
-            <option value="ADMIN">{t("roles.ADMIN")}</option>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {t(`roles.${r}`)}
+              </option>
+            ))}
           </Select>
         </Field>
         <Field id="institutionId" label={t("users.institution")} error={errorText(state.errors?.institutionId)}>
@@ -51,7 +55,7 @@ export function NewUserForm({ institutions }: { institutions: { id: string; name
         </Field>
 
         <dl className="space-y-2 rounded-xl bg-surface p-3 text-sm sm:col-span-2">
-          {(["STORE_USER", "ADMIN"] as const).map((r) => (
+          {ROLES.map((r) => (
             <div key={r}>
               <dt className="font-semibold text-primary-800">{t(`roles.${r}`)}</dt>
               <dd className="text-ink-muted">{t(`users.roleHelp.${r}`)}</dd>

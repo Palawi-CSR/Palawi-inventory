@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AlertTriangle, Plus } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { formatINR, formatNumber } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
@@ -30,7 +31,7 @@ export default async function CylindersPage({ searchParams }: { searchParams: Pr
   const { numerals } = await getFormatPrefs();
   const db = tenantDb(session.clientId);
   const today = todayIST();
-  const canAct = session.role === "STORE_USER";
+  const canAct = recordsBhandar(session.role);
   const { start, end } = monthRange(month);
   const inst = session.institutionId ? { institutionId: session.institutionId } : {};
   // Fills with anything happening in the month: refilled, put on the stove, weighed or emptied.

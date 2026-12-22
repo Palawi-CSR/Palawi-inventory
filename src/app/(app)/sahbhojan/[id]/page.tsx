@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft, MessageCircle, Pencil, Phone } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
@@ -26,7 +27,7 @@ export default async function SahbhojanDetailPage({ params, searchParams }: { pa
   const { done } = await searchParams;
   const t = await getTranslations();
   const { numerals } = await getFormatPrefs();
-  const canAct = session.role === "STORE_USER";
+  const canAct = recordsBhandar(session.role);
   const back = `/sahbhojan/${s.id}`;
   const reason = s.reasonNote || t(`sahbhojan.reasons.${s.reason}`);
   const meal = mealLabel(t, s);

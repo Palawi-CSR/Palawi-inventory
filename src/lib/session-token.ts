@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
+import { isRole, type Role } from "./roles.ts";
 
 // Session token helpers. Edge-safe (used by middleware), so no Node-only imports here.
 
@@ -6,7 +7,7 @@ export const SESSION_COOKIE = "palawi_session";
 export const LOCALE_COOKIE = "NEXT_LOCALE";
 export const SESSION_MAX_AGE = 60 * 60 * 12; // 12 hours
 
-export type Role = "STORE_USER" | "ADMIN";
+export type { Role };
 
 export type Session = {
   userId: string;
@@ -39,7 +40,7 @@ export async function verifySession(token: string | undefined): Promise<Session 
     return {
       userId: String(payload.userId),
       clientId: String(payload.clientId),
-      role: payload.role === "ADMIN" ? "ADMIN" : "STORE_USER",
+      role: isRole(payload.role) ? payload.role : "STORE_USER",
       institutionId: payload.institutionId ? String(payload.institutionId) : null,
       canManageClients: payload.canManageClients === true,
       name: String(payload.name ?? ""),

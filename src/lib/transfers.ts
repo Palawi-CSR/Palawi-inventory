@@ -7,6 +7,7 @@ import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
 import { isDepartment, receivedStatus, remaining, type Department } from "./transfer-rules";
 import type { Session } from "./session-token";
+import { canReceiveFor } from "./roles";
 
 export type TransferResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -16,7 +17,7 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 /** Two transactions changed the same record at once; the loser is told to try again. */
 const isWriteConflict = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034";
 
-/** Central store work (allocating, receiving) is done by store users; the admin only views. */
+/** Sending from the central store is done by store users; the admin only views. */
 const canHandle = (session: Session) => session.role === "STORE_USER";
 
 /** Saves a notification once (its dedupeKey is unique per client). */
@@ -110,6 +111,14 @@ export async function allocate(
 
 class TransferError extends Error {}
 
+/** Once a transfer is dealt with, its "material sent" notification (and pop-up) is done for the person who did it. */
+async function markSentRead(tx: Pick<TenantTx, "notification">, transferId: string, userId: string) {
+  await tx.notification.updateMany({
+    where: { dedupeKey: `transfer-sent:${transferId}`, NOT: { readBy: { has: userId } } },
+    data: { readBy: { push: userId } },
+  });
+}
+
 export type ReceiveInput = {
   receivedQty: number;
   note: string | null;
@@ -125,10 +134,10 @@ export type ReceiveInput = {
  * transaction, as a donation stock-in.
  */
 export async function receive(session: Session, id: string, input: ReceiveInput): Promise<TransferResult> {
-  if (!canHandle(session)) return { ok: false, error: "common.denied" };
   const db = tenantDb(session.clientId);
   const t = await db.transfer.findFirst({ where: { id } });
   if (!t) return { ok: false, error: "transfers.notFound" };
+  if (!canReceiveFor(session.role, t.department)) return { ok: false, error: "common.denied" };
   if (t.status !== "TRANSFERRED") return { ok: false, error: "transfers.alreadyDone" };
   const received = round6(input.receivedQty);
   const status = receivedStatus(t.sentQty, received);
@@ -159,6 +168,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
         data: { status, receivedQty: received, receiveNote: input.note, receivedById: session.userId, receivedByName: session.name, receivedAt: now },
       });
       if (done.count !== 1) throw new TransferError("transfers.alreadyDone");
+      await markSentRead(tx, id, session.userId);
 
       if (stock) {
         let itemId = stock.itemId;
@@ -225,11 +235,11 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
 
 /** The department refuses a transfer; its quantity goes back to the gate line so it can be sent elsewhere. */
 export async function reject(session: Session, id: string, reason: string): Promise<TransferResult> {
-  if (!canHandle(session)) return { ok: false, error: "common.denied" };
   if (!reason.trim()) return { ok: false, error: "transfers.reasonRequired" };
   const db = tenantDb(session.clientId);
   const t = await db.transfer.findFirst({ where: { id } });
   if (!t) return { ok: false, error: "transfers.notFound" };
+  if (!canReceiveFor(session.role, t.department)) return { ok: false, error: "common.denied" };
   try {
     await db.$transaction(async (tx) => {
       const done = await tx.transfer.updateMany({
@@ -237,6 +247,7 @@ export async function reject(session: Session, id: string, reason: string): Prom
         data: { status: "REJECTED", rejectReason: reason.trim(), receivedById: session.userId, receivedByName: session.name, receivedAt: new Date() },
       });
       if (done.count !== 1) throw new TransferError("transfers.alreadyDone");
+      await markSentRead(tx, id, session.userId);
       await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
       await audit(session, { action: "reject", entity: "Transfer", entityId: id, oldValue: { status: t.status }, newValue: { status: "REJECTED" }, reason: reason.trim() }, tx);
       await notify(tx, session.clientId, {
@@ -306,10 +317,13 @@ export async function syncGateArrivals(clientId: string) {
 }
 
 /**
- * Notifications a user sees. For now the central store handles every department's transfers, so everyone sees
- * all of them; department users will see only their own department's.
+ * Notifications a user sees. The Akshay Bhandar user sees only material sent to Akshay Bhandar; the store user and
+ * the admin see everything (they still handle the other departments).
  */
 export function notificationWhere(session: Session): Prisma.NotificationWhereInput {
-  void session;
+  if (session.role === "BHANDAR_USER") return { type: "TRANSFER_SENT", department: "AKSHAY_BHANDAR" };
   return {};
 }
+
+/** Material sent to Akshay Bhandar that is waiting to be accepted. */
+export const bhandarWaitingWhere = { department: "AKSHAY_BHANDAR", status: "TRANSFERRED" } as const;
