@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { ArrowLeft } from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/tenant";
+import { formatDate, formatDateTime, formatNumber, localName, localText } from "@/lib/format";
+import { getFormatPrefs } from "@/lib/i18n-helpers";
+import { unitLabel } from "@/lib/units";
+import { CATEGORIES, REGISTER_ONLY_ITEM_CODES } from "@/lib/modules";
+import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
+import { ActionForm } from "@/components/action-form";
+import { TransferStatusBadge } from "@/components/transfer-badges";
+import { ReceiveForm } from "@/components/transfer-forms";
+import { rejectAction } from "../actions";
+
+export async function generateMetadata() {
+  const t = await getTranslations("transfers");
+  return { title: t("detailTitle") };
+}
+
+export default async function TransferPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
+  const session = await requireUser();
+  const { id } = await params;
+  const sp = await searchParams;
+  const db = tenantDb(session.clientId);
+  const tr = await db.transfer.findFirst({ where: { id } });
+  if (!tr) notFound();
+  const t = await getTranslations();
+  const { locale, numerals } = await getFormatPrefs();
+  const unit = unitLabel(t, tr.unit);
+  const num = (n: number) => formatNumber(n, { numerals });
+  const open = tr.status === "TRANSFERRED" && session.role === "STORE_USER";
+  const forStock = tr.department === "AKSHAY_BHANDAR";
+
+  // Akshay Bhandar: the stock items it could go in as, with a guess (same name, or what this material became last time).
+  let items: { value: string; label: string }[] | undefined;
+  let suggested: string | null = null;
+  if (open && forStock) {
+    const [all, before] = await Promise.all([
+      db.item.findMany({ where: { active: true, code: { notIn: [...REGISTER_ONLY_ITEM_CODES] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
+      db.transfer.findFirst({ where: { material: tr.material, itemId: { not: null } }, orderBy: { receivedAt: "desc" }, select: { itemId: true } }),
+    ]);
+    items = all.map((i) => ({ value: i.id, label: `${localName(i, locale)} (${unitLabel(t, i.unit)})` }));
+    const name = tr.material.trim().toLowerCase();
+    suggested =
+      (before?.itemId && all.some((i) => i.id === before.itemId) ? before.itemId : null) ??
+      all.find((i) => i.nameEn.trim().toLowerCase() === name || i.nameMr.trim().toLowerCase() === name)?.id ??
+      null;
+  }
+  const item = tr.itemId ? await db.item.findFirst({ where: { id: tr.itemId, deletedAt: undefined } }) : null;
+  const short = tr.receivedQty != null && tr.receivedQty < tr.sentQty;
+
+  const row = (label: string, value: React.ReactNode) => (
+    <div>
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      <dd className="font-medium">{value}</dd>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <Link href={`/transfers?month=${tr.sentAt.toISOString().slice(0, 7)}`} className="inline-flex min-h-11 items-center gap-2 text-primary-700 hover:underline">
+        <ArrowLeft size={18} aria-hidden />
+        {t("transfers.title")}
+      </Link>
+      <PageHeader title={`${tr.material} → ${t(`departments.${tr.department}`)}`}>
+        <TransferStatusBadge status={tr.status} />
+      </PageHeader>
+      {sp.done === "received" && <Notice>{t("transfers.receivedDone")}</Notice>}
+      {sp.done === "rejected" && <Notice>{t("transfers.rejectedDone")}</Notice>}
+      {short && <Notice tone="alert">{t("transfers.shortNotice", { qty: num(tr.sentQty - tr.receivedQty!), unit })}</Notice>}
+
+      <Card>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          {row(t("incoming.gateRef"), <Link href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">{tr.gateRef ?? "—"}</Link>)}
+          {row(t("incoming.entryDate"), formatDate(tr.gateDate, { numerals }))}
+          {row(t("transfers.sentQty"), `${num(tr.sentQty)} ${unit}`)}
+          {row(t("transfers.receivedQty"), tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—")}
+          {row(t("transfers.sentBy"), `${tr.sentByName}, ${formatDateTime(tr.sentAt, { numerals })}`)}
+          {row(tr.status === "REJECTED" ? t("transfers.rejectedBy") : t("transfers.receivedBy"), tr.receivedByName ? `${tr.receivedByName}, ${formatDateTime(tr.receivedAt!, { numerals })}` : "—")}
+          {tr.note && row(t("transfers.note"), localText(tr.note, locale))}
+          {tr.receiveNote && row(t("transfers.receiveNote"), localText(tr.receiveNote, locale))}
+          {tr.rejectReason && row(t("transfers.rejectReason"), localText(tr.rejectReason, locale))}
+          {item && row(t("transfers.stockItem"), localName(item, locale))}
+          {tr.entryId && row(t("transfers.stockEntry"), <Link href={`/registers/purchase/${tr.entryId}`} className="text-primary-700 underline-offset-2 hover:underline">{t("transfers.openEntry")}</Link>)}
+        </dl>
+      </Card>
+
+      {open && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card className="space-y-3">
+            <CardTitle>{t("transfers.receiveTitle")}</CardTitle>
+            <p className="text-ink-muted">{forStock ? t("transfers.receiveIntroStock") : t("transfers.receiveIntro")}</p>
+            <ReceiveForm
+              id={tr.id}
+              sentQty={tr.sentQty}
+              unitLabel={unit}
+              items={items}
+              suggestedItemId={suggested}
+              categories={forStock ? CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })) : undefined}
+            />
+          </Card>
+          <Card className="space-y-3">
+            <CardTitle>{t("transfers.rejectTitle")}</CardTitle>
+            <p className="text-ink-muted">{t("transfers.rejectIntro")}</p>
+            <ActionForm action={rejectAction} hidden={{ id: tr.id }} label={t("transfers.reject")} variant="danger" reason={{ name: "reason", label: t("transfers.rejectReason"), required: true }} />
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,66 @@
+// Pure rules for incoming gate stock and department transfers. No imports, so they can be unit tested directly.
+
+export const DEPARTMENTS = ["AKSHAY_BHANDAR", "SCHOOL", "MEDTRACK", "SRP"] as const;
+export type Department = (typeof DEPARTMENTS)[number];
+export const isDepartment = (v: unknown): v is Department => typeof v === "string" && (DEPARTMENTS as readonly string[]).includes(v);
+
+export const TRANSFER_STATUSES = ["PENDING", "TRANSFERRED", "RECEIVED", "PARTIALLY_RECEIVED", "REJECTED", "FAILED"] as const;
+export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
+/** Transfers whose quantity is no longer taken from the gate line (it can be allocated again). */
+export const RELEASED_STATUSES: readonly TransferStatus[] = ["REJECTED", "FAILED"];
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Gate Register dates look like "22-Dec-26" (also "22-Dec-2026", "2026-12-22"). Returns YYYY-MM-DD or null. */
+export function parseGateDate(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ](\d{2}|\d{4})$/.exec(s);
+  if (!m) return null;
+  const mon = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+  if (mon < 0) return null;
+  const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const day = Number(m[1]);
+  if (day < 1 || day > 31) return null;
+  return `${year}-${String(mon + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Pattern matching gate `date` strings of one YYYY-MM month in the "22-Dec-26" style the Gate Register saves. */
+export function gateMonthPattern(month: string): string {
+  const [y, m] = month.split("-");
+  return `^\\d{1,2}-${MONTHS[Number(m) - 1]}-(${y.slice(2)}|${y})$`;
+}
+
+export type GateLineInput = { index: number; material: string; qty: number; unit: string; category: string | null };
+
+/** The usable material lines of a gate document's `donations` array (bad or empty rows are skipped, index kept). */
+export function gateLines(donations: unknown): GateLineInput[] {
+  if (!Array.isArray(donations)) return [];
+  const out: GateLineInput[] = [];
+  donations.forEach((d, index) => {
+    if (!d || typeof d !== "object") return;
+    const r = d as Record<string, unknown>;
+    const material = String(r.material ?? r.name ?? "").trim();
+    const qty = Number(r.quantity ?? r.qty);
+    if (!material || !Number.isFinite(qty) || qty <= 0) return;
+    const category = typeof r.category === "string" && r.category.trim() ? r.category.trim() : null;
+    out.push({ index, material, qty, unit: String(r.unit ?? "").trim() || "piece", category });
+  });
+  return out;
+}
+
+const EPS = 1e-9;
+export type AllocationState = "NONE" | "PARTIAL" | "FULL";
+export function allocationState(qty: number, allocated: number): AllocationState {
+  if (allocated <= EPS) return "NONE";
+  return allocated + EPS >= qty ? "FULL" : "PARTIAL";
+}
+export const remaining = (qty: number, allocated: number) => Math.max(0, Math.round((qty - allocated) * 1e6) / 1e6);
+
+/** Status after a department counts what arrived. Null = not allowed (nothing, or more than was sent). */
+export function receivedStatus(sent: number, received: number): "RECEIVED" | "PARTIALLY_RECEIVED" | null {
+  if (!Number.isFinite(received) || received <= 0 || received > sent + EPS) return null;
+  return received + EPS >= sent ? "RECEIVED" : "PARTIALLY_RECEIVED";
+}

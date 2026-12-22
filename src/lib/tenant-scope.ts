@@ -17,6 +17,9 @@ export const TENANT_MODELS = new Set([
   "GasFill",
   "ImportBatch",
   "Counter",
+  "GateLine",
+  "Transfer",
+  "Notification",
 ]);
 
 /** Models with deletedAt; reads hide soft-deleted rows unless the caller filters on deletedAt.

@@ -11,7 +11,6 @@ import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
 import { MonthNav, monthLabel } from "@/components/month-nav";
-import { StatusBadge } from "@/components/status-badge";
 import { Pager, pageParam, paging } from "@/components/pager";
 
 const PAGE_SIZE = 50;
@@ -98,7 +97,6 @@ export default async function GatePage({ searchParams }: { searchParams: Promise
                       {t("gate.flagged")}
                     </Badge>
                   )}
-                  {v.status !== "APPROVED" && <StatusBadge status={v.status} />}
                 </Link>
               </li>
             ))}

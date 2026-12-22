@@ -1,0 +1,84 @@
+import "server-only";
+import { MongoClient, ObjectId, type Collection, type Document } from "mongodb";
+import { prisma } from "./db";
+import { gateLines, gateMonthPattern, parseGateDate, type GateLineInput } from "./transfer-rules";
+
+// Read-only access to the Gate Register app's visits (Palawi-CSR.gate_register on the shared cluster).
+// Gate entries are never copied into this app's database: pages read them from there.
+
+const globalForGate = globalThis as unknown as { gateClient?: Promise<MongoClient> };
+
+function gateCollection(): Promise<Collection<Document>> {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error("MONGODB_URI is not set");
+  globalForGate.gateClient ??= new MongoClient(uri, { readPreference: "secondaryPreferred", appName: "palawi-inventory" }).connect();
+  return globalForGate.gateClient.then((c) => c.db(process.env.GATE_DB || "Palawi-CSR").collection("gate_register"));
+}
+
+/** The gate database belongs to one organisation (Palawi); other clients of this app never see it. */
+const clientCodes = new Map<string, string | null>();
+export async function gateEnabled(clientId: string): Promise<boolean> {
+  if (!clientCodes.has(clientId)) {
+    const c = await prisma.client.findUnique({ where: { id: clientId }, select: { code: true } });
+    clientCodes.set(clientId, c?.code ?? null);
+  }
+  return clientCodes.get(clientId) === (process.env.GATE_CLIENT_CODE || "PALAWI");
+}
+
+export type GateEntry = {
+  id: string;
+  ref: string | null;
+  /** YYYY-MM-DD; the day the entry was saved when the gate date cannot be read. */
+  day: string;
+  donorName: string;
+  purpose: string | null;
+  remark: string | null;
+  createdAt: Date;
+  lines: GateLineInput[];
+};
+
+const HAS_MATERIALS = { "donations.0": { $exists: true } };
+const PROJECTION = { registrationId: 1, date: 1, visitorName: 1, remarks: 1, extraRemark: 1, donations: 1 };
+
+function toEntry(d: Document): GateEntry {
+  const id = (d._id as ObjectId).toHexString();
+  const createdAt = (d._id as ObjectId).getTimestamp();
+  return {
+    id,
+    ref: typeof d.registrationId === "string" ? d.registrationId : null,
+    day: parseGateDate(d.date) ?? createdAt.toISOString().slice(0, 10),
+    donorName: String(d.visitorName ?? "").trim(),
+    purpose: typeof d.remarks === "string" ? d.remarks : null,
+    remark: typeof d.extraRemark === "string" && d.extraRemark.trim() ? d.extraRemark.trim() : null,
+    createdAt,
+    lines: gateLines(d.donations),
+  };
+}
+
+/** Gate entries with materials whose gate date falls in a YYYY-MM month, newest first. */
+export async function gateEntriesForMonth(month: string): Promise<GateEntry[]> {
+  const col = await gateCollection();
+  const docs = await col
+    .find({ ...HAS_MATERIALS, date: { $regex: gateMonthPattern(month), $options: "i" } }, { projection: PROJECTION })
+    .sort({ _id: -1 })
+    .limit(1000)
+    .toArray();
+  return docs.map(toEntry).filter((e) => e.lines.length > 0);
+}
+
+export async function gateEntry(id: string): Promise<GateEntry | null> {
+  if (!ObjectId.isValid(id)) return null;
+  const col = await gateCollection();
+  const d = await col.findOne({ _id: new ObjectId(id) }, { projection: PROJECTION });
+  return d ? toEntry(d) : null;
+}
+
+/** Gate entries with materials saved after the given entry (all recent ones when none), oldest first. */
+export async function gateEntriesAfter(lastId: string | null, limit = 50): Promise<GateEntry[]> {
+  const col = await gateCollection();
+  const docs =
+    lastId && ObjectId.isValid(lastId)
+      ? await col.find({ ...HAS_MATERIALS, _id: { $gt: new ObjectId(lastId) } }, { projection: PROJECTION }).sort({ _id: 1 }).limit(limit).toArray()
+      : (await col.find(HAS_MATERIALS, { projection: PROJECTION }).sort({ _id: -1 }).limit(limit).toArray()).reverse();
+  return docs.map(toEntry).filter((e) => e.lines.length > 0);
+}

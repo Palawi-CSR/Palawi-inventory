@@ -9,7 +9,6 @@ import { monthRange, validMonth } from "@/lib/ui-data";
 import { Card, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
-import { StatusBadge } from "@/components/status-badge";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { SahbhojanTabs } from "../sahbhojan/tabs";
 import { Pager, pageParam, paging } from "@/components/pager";
@@ -39,7 +38,7 @@ export default async function DonationsPage({ searchParams }: { searchParams: Pr
       <Card className="p-0 sm:p-0">
         <DataTable
           empty={t("common.noRecords")}
-          columns={[t("entries.date"), t("donations.donor"), t("donations.type"), t("donations.description"), t("donations.amount"), t("donations.receiptNo"), t("entries.status")]}
+          columns={[t("entries.date"), t("donations.donor"), t("donations.type"), t("donations.description"), t("donations.amount"), t("donations.receiptNo")]}
           rows={donations.map((d) => ({
             key: d.id,
             cells: [
@@ -63,9 +62,8 @@ export default async function DonationsPage({ searchParams }: { searchParams: Pr
                   {d.receiptNo}
                 </a>
               ) : (
-                <span key="r" className="text-sm text-ink-muted">{t("donations.notApproved")}</span>
+                "—"
               ),
-              <StatusBadge key="s" status={d.status} />,
             ],
           }))}
         />

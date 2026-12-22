@@ -7,19 +7,14 @@ import { requireAdmin, requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
 import { parseEntry, todayIST } from "@/lib/entry-form";
 import {
-  approveDay,
-  approveEntry,
   createEntry,
   deleteEntry,
-  rejectEntry,
   setAdminFields,
-  unlockEntry,
   updateEntry,
   type EngineResult,
 } from "@/lib/entries";
 import { isModuleKey, type ModuleKey } from "@/lib/modules";
 import { formToObject, type ActionState } from "@/lib/validation";
-import { doneRedirect } from "@/lib/done-redirect";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames } from "@/lib/ui-data";
 import { formatNumber } from "@/lib/format";
@@ -64,33 +59,6 @@ export async function saveEntry(module: ModuleKey, entryId: string | null, _prev
 const idOf = (fd: FormData) => String(fd.get("id") ?? "");
 const textOf = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 
-export async function approveEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const session = await requireAdmin();
-  const r = await approveEntry(session, idOf(fd), textOf(fd, "overrideReason") || undefined);
-  if (!r.ok) return failure(session, r);
-  revalidateRegisters(textOf(fd, "module"));
-  doneRedirect(fd, "approved");
-  return { ok: true, message: "entries.approved" };
-}
-
-export async function rejectEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const session = await requireAdmin();
-  const r = await rejectEntry(session, idOf(fd), textOf(fd, "reason"));
-  if (!r.ok) return { ok: false, message: r.error, errors: r.error === "entries.reasonRequired" ? { reason: r.error } : undefined };
-  revalidateRegisters(textOf(fd, "module"));
-  doneRedirect(fd, "rejected");
-  return { ok: true, message: "entries.rejected" };
-}
-
-export async function unlockEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const session = await requireAdmin();
-  const r = await unlockEntry(session, idOf(fd), textOf(fd, "reason"));
-  if (!r.ok) return { ok: false, message: r.error, errors: r.error === "entries.reasonRequired" ? { reason: r.error } : undefined };
-  revalidateRegisters(textOf(fd, "module"));
-  doneRedirect(fd, "unlocked");
-  return { ok: true, message: "entries.unlocked" };
-}
-
 export async function deleteEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const session = await requireUser();
   const mod = textOf(fd, "module");
@@ -108,15 +76,4 @@ export async function adminFieldsAction(_prev: ActionState, fd: FormData): Promi
   if (!r.ok) return { ok: false, message: r.error };
   revalidateRegisters(textOf(fd, "module"));
   return { ok: true, message: "entries.adminFieldsSaved" };
-}
-
-export async function approveDayAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const session = await requireAdmin();
-  const day = textOf(fd, "day");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, message: "invalid" };
-  const { approved, skipped } = await approveDay(session, day);
-  revalidateRegisters();
-  doneRedirect(fd, "day", { approvedCount: approved, skipped });
-  const t = await getTranslations("approvals");
-  return { ok: true, details: [t("dayDone", { approved, skipped })] };
 }

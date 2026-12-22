@@ -64,7 +64,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const kpis = [
     { label: t("dashboard.kpi.children"), value: d.kpis.children != null ? n(d.kpis.children) : "—" },
     { label: t("dashboard.kpi.lowStock"), value: n(d.kpis.lowStock), alert: d.kpis.lowStock > 0, href: "/stock" },
-    { label: t("dashboard.kpi.pending"), value: n(d.kpis.pending), href: isAdmin ? "/approvals" : undefined },
     { label: t("dashboard.kpi.meals", { count: n(d.kpis.meals) }), value: `${n(d.kpis.meals)}/${n(4)}`, href: "/registers/meals" },
     ...(isAdmin
       ? [
@@ -165,20 +164,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                         + {t(`modules.${m}`)}
                       </Link>
                     )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {d.myPending.length > 0 && (
-            <>
-              <p className="pt-2 text-sm text-ink-muted">{t("dashboard.myPending")}</p>
-              <ul className="space-y-1">
-                {d.myPending.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/registers/${p.module}/${p.id}`} className="text-primary-800 hover:underline">
-                      {formatDate(p.date, { numerals })} — {t(`modules.${p.module}`)}
-                    </Link>
                   </li>
                 ))}
               </ul>
@@ -293,22 +278,14 @@ async function Charts({ session, locale, numerals }: { session: Session; locale:
         cells={c.mealCompleteness.map((m) => ({
           key: m.day,
           label: n(Number(m.day.slice(8))),
-          value: m.state === "approved" ? "✔" : m.state === "filled" ? "•" : "✕",
-          level: m.state === "approved" ? 4 : m.state === "filled" ? 2 : 0,
-          title: `${short(m.day)}: ${t(m.state === "approved" ? "dashboard.approvedLabel" : m.state === "filled" ? "dashboard.filled" : "dashboard.missingLabel")}`,
+          value: m.state === "filled" ? "✔" : "✕",
+          level: m.state === "filled" ? 4 : 0,
+          title: `${short(m.day)}: ${t(m.state === "filled" ? "dashboard.filled" : "dashboard.missingLabel")}`,
         }))}
         legend={[
-          { label: `✔ ${t("dashboard.approvedLabel")}`, level: 4 },
-          { label: `• ${t("dashboard.filled")}`, level: 2 },
+          { label: `✔ ${t("dashboard.filled")}`, level: 4 },
           { label: `✕ ${t("dashboard.missingLabel")}`, level: 0 },
         ]}
-      />
-      <ChartCard
-        title={t("dashboard.charts.pendingByModule")}
-        kind="hbar"
-        labels={chartLabels}
-        series={[{ key: "count", label: t("status.PENDING") }]}
-        rows={c.pendingByModule.map((p) => ({ label: t(`modules.${p.module}`), count: p.count }))}
       />
       <ChartCard
         title={t("dashboard.charts.visitorsMonthly")}

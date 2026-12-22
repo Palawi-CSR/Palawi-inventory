@@ -1,0 +1,43 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import { todayIST } from "@/lib/entry-form";
+import { allocate, receive, reject } from "@/lib/transfers";
+import type { ActionState } from "@/lib/validation";
+
+const text = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const num = (fd: FormData, k: string) => (text(fd, k) === "" ? NaN : Number(text(fd, k)));
+const optText = (fd: FormData, k: string, max = 500) => text(fd, k).slice(0, max) || null;
+
+function refresh() {
+  revalidatePath("/", "layout");
+}
+
+export async function allocateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const session = await requireUser();
+  const gateEntryId = text(fd, "gateEntryId");
+  const r = await allocate(session, { gateEntryId, lineIndex: Number(text(fd, "lineIndex")), department: text(fd, "department"), qty: num(fd, "qty"), note: optText(fd, "note") });
+  if (!r.ok) return { ok: false, message: r.error };
+  refresh();
+  redirect(`/incoming/${gateEntryId}?done=sent`);
+}
+
+export async function receiveAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const session = await requireUser();
+  const id = text(fd, "id");
+  const r = await receive(session, id, { receivedQty: num(fd, "receivedQty"), note: optText(fd, "note"), itemId: text(fd, "itemId") || null, newItemCategory: text(fd, "newItemCategory") || null, today: todayIST() });
+  if (!r.ok) return { ok: false, message: r.error };
+  refresh();
+  redirect(`/transfers/${id}?done=received`);
+}
+
+export async function rejectAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const session = await requireUser();
+  const id = text(fd, "id");
+  const r = await reject(session, id, optText(fd, "reason") ?? "");
+  if (!r.ok) return { ok: false, message: r.error, errors: r.error === "transfers.reasonRequired" ? { reason: "required" } : undefined };
+  refresh();
+  redirect(`/transfers/${id}?done=rejected`);
+}

@@ -109,7 +109,8 @@ function movementRows(session: Session, institutionId: string, module: ModuleKey
     module,
     entryId,
     date: dayToDate(input.date),
-    status: "PENDING" as const,
+    // No approval step: what the store records counts in stock straight away.
+    status: "APPROVED" as const,
   }));
 }
 
@@ -142,6 +143,7 @@ export async function createEntry(session: Session, module: ModuleKey, input: En
         remarks: input.remarks,
         createdById: session.userId,
         createdByName: session.name,
+        status: "APPROVED",
       },
     });
     const rows = movementRows(session, institutionId, module, e.id, input);
@@ -178,12 +180,13 @@ export async function openingForEntry(db: TenantDb, entry: { id: string; institu
 }
 
 /**
- * Only the person who recorded an entry may edit or delete it, while it is pending or rejected.
- * The admin reviews (approve / reject / unlock) but does not change store entries.
+ * Only the person who recorded an entry may correct or delete it. There is no approval step,
+ * so entries count as soon as they are saved; the admin views them but does not change them.
  */
-export function canEdit(session: Session, entry: { status: string; createdById: string }) {
-  if (entry.status === "APPROVED") return false;
-  return entry.createdById === session.userId;
+export function canEdit(session: Session, entry: { createdById: string; fields?: Prisma.JsonValue | null }) {
+  // A stock-in made by receiving a gate transfer is changed through the transfer, so the two always agree.
+  const fromTransfer = !!(entry.fields && typeof entry.fields === "object" && "transferId" in entry.fields);
+  return entry.createdById === session.userId && !fromTransfer;
 }
 
 export async function updateEntry(session: Session, id: string, input: EntryInput): Promise<EngineResult> {
@@ -211,7 +214,7 @@ export async function updateEntry(session: Session, id: string, input: EntryInpu
         fields: input.fields,
         lines: { set: linesForDb(input) },
         remarks: input.remarks,
-        status: "PENDING",
+        status: "APPROVED",
         rejectReason: null,
       },
     });
@@ -271,73 +274,6 @@ export async function approveDonations(session: Session, tx: TenantTx, where: Pr
   }
 }
 
-export async function approveEntry(session: Session, id: string, overrideReason?: string): Promise<EngineResult> {
-  if (session.role !== "ADMIN") return { ok: false, error: "common.denied" };
-  const db = tenantDb(session.clientId);
-  const e = await db.entry.findFirst({ where: { id } });
-  if (!e) return { ok: false, error: "entries.notFound" };
-  if (e.status !== "PENDING") return { ok: false, error: "entries.notPending" };
-
-  // At approval only approved stock counts. Negative stock needs an explicit admin reason.
-  const movements = linesToMovements(e.module as ModuleKey, e.lines);
-  if (movements.some((m) => m.direction === "OUT")) {
-    const bal = await getBalances(db, e.institutionId, { itemIds: movements.map((m) => m.itemId) });
-    const shortages = findShortages(movements, (itemId) => bal.get(itemId)?.approved ?? 0);
-    if (shortages.length && !overrideReason?.trim()) return { ok: false, error: "entries.insufficientApproved", shortages };
-  }
-
-  await db.$transaction(async (tx) => {
-    await tx.entry.update({
-      where: { id },
-      data: {
-        status: "APPROVED",
-        approvedById: session.userId,
-        approvedByName: session.name,
-        approvedAt: new Date(),
-        overrideReason: overrideReason?.trim() || null,
-      },
-    });
-    await tx.stockMovement.updateMany({ where: { entryId: id }, data: { status: "APPROVED" } });
-    await approveDonations(session, tx, { entryId: id });
-    await audit(session, { action: "approve", entity: "Entry", entityId: id, reason: overrideReason?.trim() || undefined }, tx);
-  });
-  return { ok: true, id };
-}
-
-export async function rejectEntry(session: Session, id: string, reason: string): Promise<EngineResult> {
-  if (session.role !== "ADMIN") return { ok: false, error: "common.denied" };
-  if (!reason.trim()) return { ok: false, error: "entries.reasonRequired" };
-  const db = tenantDb(session.clientId);
-  const e = await db.entry.findFirst({ where: { id } });
-  if (!e) return { ok: false, error: "entries.notFound" };
-  if (e.status !== "PENDING") return { ok: false, error: "entries.notPending" };
-  await db.$transaction(async (tx) => {
-    await tx.entry.update({ where: { id }, data: { status: "REJECTED", rejectReason: reason.trim() } });
-    await tx.stockMovement.updateMany({ where: { entryId: id }, data: { status: "REJECTED" } });
-    await tx.donation.updateMany({ where: { entryId: id, clientId: session.clientId }, data: { status: "REJECTED" } });
-    await audit(session, { action: "reject", entity: "Entry", entityId: id, reason: reason.trim() }, tx);
-  });
-  return { ok: true, id };
-}
-
-export async function unlockEntry(session: Session, id: string, reason: string): Promise<EngineResult> {
-  if (session.role !== "ADMIN") return { ok: false, error: "common.denied" };
-  if (!reason.trim()) return { ok: false, error: "entries.reasonRequired" };
-  const db = tenantDb(session.clientId);
-  const e = await db.entry.findFirst({ where: { id } });
-  if (!e) return { ok: false, error: "entries.notFound" };
-  if (e.status !== "APPROVED") return { ok: false, error: "entries.notApproved" };
-  await db.$transaction(async (tx) => {
-    await tx.entry.update({
-      where: { id },
-      data: { status: "PENDING", approvedById: null, approvedByName: null, approvedAt: null, overrideReason: null },
-    });
-    await tx.stockMovement.updateMany({ where: { entryId: id }, data: { status: "PENDING" } });
-    await audit(session, { action: "unlock", entity: "Entry", entityId: id, oldValue: { approvedBy: e.approvedByName, approvedAt: e.approvedAt }, reason: reason.trim() }, tx);
-  });
-  return { ok: true, id };
-}
-
 export async function deleteEntry(session: Session, id: string): Promise<EngineResult> {
   const db = tenantDb(session.clientId);
   const e = await db.entry.findFirst({ where: { id } });
@@ -350,36 +286,4 @@ export async function deleteEntry(session: Session, id: string): Promise<EngineR
     await audit(session, { action: "delete", entity: "Entry", entityId: id, oldValue: { module: e.module, date: dateToDay(e.date), lines: e.lines } }, tx);
   });
   return { ok: true, id };
-}
-
-/** Approves everything pending on one day (all registers + gate visits). Entries short of stock are skipped. */
-export async function approveDay(session: Session, day: string) {
-  if (session.role !== "ADMIN") return { approved: 0, skipped: 0 };
-  const db = tenantDb(session.clientId);
-  const date = dayToDate(day);
-  let pending = await db.entry.findMany({
-    where: { date, status: "PENDING", ...(session.institutionId ? { institutionId: session.institutionId } : {}) },
-    select: { id: true },
-    orderBy: { createdAt: "asc" },
-  });
-  let approved = 0;
-  // Second pass: an entry that consumes stock may have been reached before the purchase that funds it.
-  for (let pass = 0; pass < 2 && pending.length; pass++) {
-    const retry: typeof pending = [];
-    for (const p of pending) {
-      const r = await approveEntry(session, p.id);
-      if (r.ok) approved++;
-      else retry.push(p);
-    }
-    pending = retry;
-  }
-  let skipped = pending.length;
-  const { approveVisit } = await import("./visits");
-  const visits = await db.visit.findMany({ where: { date, status: "PENDING" }, select: { id: true } });
-  for (const v of visits) {
-    const r = await approveVisit(session, v.id);
-    if (r.ok) approved++;
-    else skipped++;
-  }
-  return { approved, skipped };
 }

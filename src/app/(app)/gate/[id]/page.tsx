@@ -8,9 +8,6 @@ import { formatDate, formatINR, formatNumber, localText, maskMobile } from "@/li
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
-import { StatusBadge } from "@/components/status-badge";
-import { ActionForm } from "@/components/action-form";
-import { approveVisitAction, rejectVisitAction } from "../actions";
 
 export default async function VisitPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
   const { id } = await params;
@@ -39,12 +36,8 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
         <ArrowLeft size={16} aria-hidden />
         {t("gate.title")}
       </Link>
-      <PageHeader title={visit.visitorName}>
-        <StatusBadge status={visit.status} />
-      </PageHeader>
+      <PageHeader title={visit.visitorName} />
       {done === "saved" && <Notice>{t("gate.saved")}</Notice>}
-      {done === "approved" && <Notice>{t("entries.approved")}</Notice>}
-      {done === "rejected" && <Notice>{t("entries.rejected")}</Notice>}
 
       <Card>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -76,13 +69,11 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
             {row(t("donations.receiptNo"), d.receiptNo)}
           </dl>
           <div className="flex flex-wrap gap-2">
-            {d.status === "APPROVED" ? (
+            {d.status === "APPROVED" && (
               <a href={`/donations/${d.id}/receipt`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 <FileDown size={16} aria-hidden />
                 {t("donations.downloadReceipt")}
               </a>
-            ) : (
-              <span className="text-sm text-ink-muted">{t("donations.notApproved")}</span>
             )}
             {d.entryId && (
               <Link href={`/registers/purchase/${d.entryId}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
@@ -92,14 +83,6 @@ export default async function VisitPage({ params, searchParams }: { params: Prom
           </div>
         </Card>
       ))}
-
-      {isAdmin && visit.status === "PENDING" && (
-        <Card className="space-y-4">
-          <CardTitle>{t("common.actions")}</CardTitle>
-          <ActionForm action={approveVisitAction} hidden={{ id: visit.id, back: `/gate/${visit.id}` }} label={t("entries.approve")} />
-          <ActionForm action={rejectVisitAction} hidden={{ id: visit.id, back: `/gate/${visit.id}` }} label={t("entries.reject")} variant="danger" reason={{ name: "reason", label: t("entries.rejectReason"), required: true }} />
-        </Card>
-      )}
     </div>
   );
 }

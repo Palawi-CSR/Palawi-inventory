@@ -13,9 +13,8 @@ import { round } from "@/lib/stock";
 import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table";
-import { StatusBadge } from "@/components/status-badge";
 import { ActionForm } from "@/components/action-form";
-import { adminFieldsAction, approveEntryAction, deleteEntryAction, rejectEntryAction, unlockEntryAction } from "../../actions";
+import { adminFieldsAction, deleteEntryAction } from "../../actions";
 import { AdminFieldsForm } from "./admin-fields-form";
 import { unitLabel } from "@/lib/units";
 
@@ -65,15 +64,9 @@ export default async function EntryPage({
         <ArrowLeft size={16} aria-hidden />
         {t(`modules.${module}`)}
       </Link>
-      <PageHeader title={`${t(`modules.${module}`)} — ${formatDate(entry.date, { numerals })}`}>
-        <StatusBadge status={entry.status} />
-      </PageHeader>
+      <PageHeader title={`${t(`modules.${module}`)} — ${formatDate(entry.date, { numerals })}`} />
 
       {done === "saved" && <Notice>{t("entries.saved")}</Notice>}
-      {done === "approved" && <Notice>{t("entries.approved")}</Notice>}
-      {done === "rejected" && <Notice>{t("entries.rejected")}</Notice>}
-      {done === "unlocked" && <Notice>{t("entries.unlocked")}</Notice>}
-      {entry.status === "REJECTED" && entry.rejectReason && <Notice tone="alert">{t("entries.rejectedBecause", { reason: localText(entry.rejectReason, locale) })}</Notice>}
 
       <Card className="space-y-2">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
@@ -91,7 +84,8 @@ export default async function EntryPage({
                   ? "—"
                   : f.type === "select"
                     ? t(`expenseCategories.${fields[f.name]}`)
-                    : f.name === "total" || f.name === "perHeadRate"                      ? formatINR(Number(fields[f.name]), { numerals })
+                    : f.name === "total" || f.name === "perHeadRate"
+                      ? formatINR(Number(fields[f.name]), { numerals })
                       : f.name === "milkQty"
                         ? `${formatNumber(Number(fields[f.name]), { numerals })} ${t("units.l")}`
                       : f.type === "date"
@@ -104,14 +98,6 @@ export default async function EntryPage({
             <dt className="text-sm text-ink-muted">{t("entries.createdBy")}</dt>
             <dd className="font-medium">
               {entry.createdByName} · {formatDateTime(entry.createdAt, { numerals })}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-ink-muted">{t("entries.approval")}</dt>
-            <dd className="font-medium">
-              {entry.approvedByName && entry.approvedAt
-                ? t("entries.approvedBy", { name: entry.approvedByName, date: formatDateTime(entry.approvedAt, { numerals }) })
-                : t(`status.${entry.status}`)}
             </dd>
           </div>
           {entry.remarks && (
@@ -153,32 +139,16 @@ export default async function EntryPage({
         </Card>
       )}
 
-      {(editable || isAdmin) && (
+      {editable && (
         <Card className="space-y-4">
           <CardTitle>{t("common.actions")}</CardTitle>
           <div className="flex flex-wrap items-start gap-4">
-            {editable && (
-              <Link href={`/registers/${module}/${entry.id}/edit`} className={buttonVariants({ variant: "outline" })}>
-                <Pencil size={18} aria-hidden />
-                {t("entries.edit")}
-              </Link>
-            )}
-            {isAdmin && entry.status === "PENDING" && (
-              <ActionForm
-                action={approveEntryAction}
-                hidden={hidden}
-                label={t("entries.approve")}
-                reasonOnError={{ name: "overrideReason", label: t("entries.overrideReason"), whenMessage: "entries.insufficientApproved" }}
-              />
-            )}
+            <Link href={`/registers/${module}/${entry.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+              <Pencil size={18} aria-hidden />
+              {t("entries.edit")}
+            </Link>
           </div>
-          {isAdmin && entry.status === "PENDING" && (
-            <ActionForm action={rejectEntryAction} hidden={hidden} label={t("entries.reject")} variant="danger" reason={{ name: "reason", label: t("entries.rejectReason"), required: true }} />
-          )}
-          {isAdmin && entry.status === "APPROVED" && (
-            <ActionForm action={unlockEntryAction} hidden={hidden} label={t("entries.unlock")} variant="outline" reason={{ name: "reason", label: t("entries.unlockReason"), required: true }} />
-          )}
-          {editable && <ActionForm action={deleteEntryAction} hidden={hidden} label={t("entries.delete")} variant="ghost" />}
+          <ActionForm action={deleteEntryAction} hidden={hidden} label={t("entries.delete")} variant="ghost" />
         </Card>
       )}
 

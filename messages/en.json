@@ -31,7 +31,8 @@
     "pages": "Pages",
     "previousPage": "Previous page",
     "nextPage": "Next page",
-    "pageOf": "Page {page} of {pages} ({total} in all)"
+    "pageOf": "Page {page} of {pages} ({total} in all)",
+    "choose": "Choose…"
   },
   "roles": {
     "STORE_USER": "Store User",
@@ -57,7 +58,9 @@
     "imports": "Excel import",
     "statement": "Monthly stock statement",
     "sahbhojan": "Sahbhojan",
-    "cylinders": "Gas cylinders"
+    "cylinders": "Gas cylinders",
+    "inventory": "Central inventory",
+    "akshayBhandar": "Akshay Bhandar"
   },
   "modules": {
     "grain": "Grain & Provisions Register",
@@ -148,13 +151,13 @@
     "activate": "Activate",
     "cannotDeactivateSelf": "You cannot deactivate yourself.",
     "roleHelp": {
-      "STORE_USER": "Enters daily data. Can edit only their own entries that are still pending approval.",
-      "ADMIN": "Sees everything, approves or rejects entries, manages items, users and settings."
+      "STORE_USER": "Enters daily data. Can correct or delete only their own entries.",
+      "ADMIN": "Sees everything; manages items, users and settings."
     }
   },
   "audit": {
     "title": "Audit log",
-    "intro": "Every create, edit, approval and rejection is recorded here.",
+    "intro": "Every new entry, change and deletion is recorded here.",
     "when": "When",
     "who": "Who",
     "action": "Action",
@@ -335,7 +338,7 @@
     "view": "View",
     "back": "Back",
     "summary": "Summary",
-    "saved": "Entry saved. Waiting for admin approval.",
+    "saved": "Entry saved.",
     "approved": "Entry approved.",
     "rejected": "Entry rejected.",
     "unlocked": "Entry unlocked for correction.",
@@ -353,7 +356,7 @@
     "insufficientApproved": "Approved stock is not enough. You can approve with a reason:",
     "shortage": "{item}: need {need}, available {available}",
     "notFound": "Entry not found.",
-    "locked": "Approved entries cannot be changed.",
+    "locked": "Only the person who made this entry can change it.",
     "notPending": "This entry is not pending.",
     "notApproved": "This entry is not approved.",
     "reasonRequired": "Enter a reason.",
@@ -389,7 +392,7 @@
   },
   "stock": {
     "title": "Stock balances",
-    "intro": "Counts approved entries only. Pending in/out shown separately.",
+    "intro": "Balance from all entries recorded so far.",
     "balance": "Balance",
     "pendingIn": "Pending in",
     "pendingOut": "Pending out",
@@ -467,7 +470,7 @@
     "donationSection": "Donation details",
     "donationType": "Donation type",
     "goods": "Goods (added to stock)",
-    "saved": "Visit recorded. Waiting for admin approval.",
+    "saved": "Visit recorded.",
     "visitsOn": "{count} visits",
     "noVisits": "No visits in this period.",
     "masked": "(masked)",
@@ -821,5 +824,109 @@
     "lighterThanEmpty": "This is well below the empty weight; please weigh again.",
     "wrongStep": "This step cannot be recorded now; please reload the page.",
     "onlyLatest": "Only the latest fill can be undone."
+  },
+  "departments": {
+    "AKSHAY_BHANDAR": "Akshay Bhandar",
+    "SCHOOL": "School",
+    "MEDTRACK": "Sangivani Medical (MedTrack)",
+    "SRP": "SRP"
+  },
+  "incoming": {
+    "title": "Incoming stock",
+    "intro": "Materials received at the gate, from the Gate Register app. Send each one to the department that will use it.",
+    "notConnected": "The Gate Register is not connected for this organisation.",
+    "readFailed": "The Gate Register could not be reached just now. Please try again in a minute.",
+    "filter": "Show",
+    "allocation": {
+      "NONE": "Not sent",
+      "PARTIAL": "Partly sent",
+      "FULL": "Sent"
+    },
+    "left": "{qty} {unit} still to send",
+    "entryDate": "Entry date",
+    "gateRef": "Gate reference",
+    "material": "Material",
+    "qty": "Quantity",
+    "allocationStatus": "Allocation",
+    "departments": "Receiving department",
+    "empty": "No materials came in at the gate this month.",
+    "entryTitle": "Gate entry",
+    "entryIntro": "Send each material to a department. A material can be split between departments.",
+    "donor": "Donor",
+    "savedAt": "Saved at the gate",
+    "remark": "Remark",
+    "lineSummary": "{qty} {unit} received · {sent} sent · {left} left"
+  },
+  "transfers": {
+    "title": "Transfers",
+    "intro": "Everything sent from the incoming stock to the departments, and what each department received.",
+    "detailTitle": "Transfer",
+    "department": "Department",
+    "sendQty": "Quantity to send",
+    "note": "Note",
+    "send": "Send to department",
+    "sent": "Sent. The department can now receive it.",
+    "sentOn": "Sent on",
+    "sentQty": "Sent",
+    "receivedQty": "Received",
+    "receivedOn": "Received on",
+    "statusLabel": "Status",
+    "status": {
+      "PENDING": "Pending",
+      "TRANSFERRED": "Transferred",
+      "RECEIVED": "Received",
+      "PARTIALLY_RECEIVED": "Partially received",
+      "REJECTED": "Rejected",
+      "FAILED": "Failed"
+    },
+    "filter": "Show",
+    "empty": "No transfers this month.",
+    "waiting": "{count} waiting to be received",
+    "sentBy": "Sent by",
+    "receivedBy": "Received by",
+    "rejectedBy": "Rejected by",
+    "receiveNote": "Note on receiving",
+    "rejectReason": "Reason",
+    "stockItem": "Stock item",
+    "stockItemHint": "The item in the Akshay Bhandar stock this goes into.",
+    "newItem": "New item with this name",
+    "stockEntry": "Stock in",
+    "openEntry": "Open the stock-in entry",
+    "receiveTitle": "Receive",
+    "receiveIntro": "Count what arrived and enter the quantity. If less arrived than was sent, the difference is flagged.",
+    "receiveIntroStock": "Count what arrived and enter the quantity. It is added to the Akshay Bhandar stock as a donation.",
+    "receivedHint": "Less than sent is recorded as partially received.",
+    "receive": "Receive",
+    "receivedDone": "Received and recorded.",
+    "rejectTitle": "Reject",
+    "rejectIntro": "If the department does not take this, reject it with a reason. The quantity can then be sent elsewhere.",
+    "reject": "Reject transfer",
+    "rejectedDone": "Transfer rejected. The quantity can be sent again from Incoming stock.",
+    "shortNotice": "{qty} {unit} less was received than was sent.",
+    "chooseDepartment": "Choose a department.",
+    "qtyRequired": "Enter a quantity more than 0.",
+    "gateNotFound": "This gate entry or material was not found in the Gate Register.",
+    "overAllocated": "That is more than is left of this material. Someone may have just sent part of it; the page now shows what is left.",
+    "notFound": "Transfer not found.",
+    "alreadyDone": "This transfer has already been received or rejected.",
+    "moreThanSent": "Received quantity cannot be more than was sent.",
+    "chooseItem": "Choose the stock item.",
+    "unitMismatch": "This item is kept in a different unit that cannot be converted. Choose another item or a new item.",
+    "reasonRequired": "Give a reason.",
+    "tryAgain": "Someone else changed this at the same moment. Please try again."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "intro": "New materials at the gate, transfers sent and received, and anything short or rejected.",
+    "empty": "No notifications yet.",
+    "new": "New",
+    "unread": "Notifications, {count} new",
+    "types": {
+      "GATE_ARRIVAL": "New at the gate ({gateRef}): {materials}",
+      "TRANSFER_SENT": "{qty} {unit} {material} sent to {department}",
+      "TRANSFER_RECEIVED": "{department} received {qty} {unit} {material}",
+      "TRANSFER_SHORT": "Short: {department} received {qty} of {sent} {unit} {material} ({short} {unit} less)",
+      "TRANSFER_REJECTED": "{department} rejected {qty} {unit} {material}: {reason}"
+    }
   }
 }

@@ -17,7 +17,7 @@ export default async function NewVisitPage() {
   const items = await loadItemOptions(tenantDb(session.clientId), CATEGORIES, locale);
   return (
     <div className="space-y-6">
-      <PageHeader title={t("gate.newVisit")} intro={t("entries.pendingNote")} />
+      <PageHeader title={t("gate.newVisit")} />
       <VisitForm items={items} today={todayIST()} />
     </div>
   );

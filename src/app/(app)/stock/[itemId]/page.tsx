@@ -10,7 +10,6 @@ import { round } from "@/lib/stock";
 import { Card, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
-import { StatusBadge } from "@/components/status-badge";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { Pager, pageParam, paging } from "@/components/pager";
 import { validMonth } from "@/lib/ui-data";
@@ -30,12 +29,12 @@ export default async function ItemLedgerPage({ params, searchParams }: { params:
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   const moves = await db.stockMovement.findMany({
-    where: { itemId, ...(session.institutionId ? { institutionId: session.institutionId } : {}), status: { in: ["APPROVED", "PENDING"] } },
+    where: { itemId, ...(session.institutionId ? { institutionId: session.institutionId } : {}), status: "APPROVED" },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
   });
   let running = 0;
   const rows = moves.map((m) => {
-    if (m.status === "APPROVED") running = round(running + (m.direction === "IN" ? m.qty : -m.qty));
+    running = round(running + (m.direction === "IN" ? m.qty : -m.qty));
     return { m, balance: running };
   });
   const n = (v: number) => formatNumber(v, { numerals });
@@ -50,12 +49,12 @@ export default async function ItemLedgerPage({ params, searchParams }: { params:
         <ArrowLeft size={16} aria-hidden />
         {t("stock.title")}
       </Link>
-      <PageHeader title={t("stock.ledgerTitle", { item: localName(item, locale) })} intro={t("entries.pendingNote")} />
+      <PageHeader title={t("stock.ledgerTitle", { item: localName(item, locale) })} />
       <MonthNav base={`/stock/${itemId}`} month={month} label={monthLabel(month, numerals)} />
       <Card className="p-0 sm:p-0">
         <DataTable
           empty={t("stock.noMovements")}
-          columns={[t("entries.date"), t("stock.register"), t("stock.type"), t("stock.in"), t("stock.out"), t("stock.runningBalance"), t("entries.status")]}
+          columns={[t("entries.date"), t("stock.register"), t("stock.type"), t("stock.in"), t("stock.out"), t("stock.runningBalance")]}
           rows={shown.map(({ m, balance }) => ({
             key: m.id,
             cells: [
@@ -66,8 +65,7 @@ export default async function ItemLedgerPage({ params, searchParams }: { params:
               t(`kinds.${m.type}`),
               m.direction === "IN" ? n(m.qty) : "",
               m.direction === "OUT" ? n(m.qty) : "",
-              m.status === "APPROVED" ? `${n(balance)} ${unitLabel(t, item.unit)}` : "—",
-              <StatusBadge key="s" status={m.status} />,
+              `${n(balance)} ${unitLabel(t, item.unit)}`,
             ],
           }))}
         />
