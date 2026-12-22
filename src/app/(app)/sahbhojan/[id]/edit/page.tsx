@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { dateToDay } from "@/lib/entries";
 import { PageHeader } from "@/components/ui/card";
@@ -13,7 +14,7 @@ export async function generateMetadata() {
 export default async function EditSahbhojanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await requireUser();
-  if (session.role !== "STORE_USER") redirect(`/sahbhojan/${id}`);
+  if (!recordsBhandar(session.role)) redirect(`/sahbhojan/${id}`);
   const s = await tenantDb(session.clientId).sahbhojan.findFirst({ where: { id } });
   if (!s) notFound();
   const t = await getTranslations();

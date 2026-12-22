@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { todayIST } from "@/lib/entry-form";
 import { dateToDay } from "@/lib/entries";
@@ -17,7 +18,7 @@ export async function generateMetadata() {
 
 export default async function NewSahbhojanPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const session = await requireUser();
-  if (session.role !== "STORE_USER") redirect("/sahbhojan");
+  if (!recordsBhandar(session.role)) redirect("/sahbhojan");
   const t = await getTranslations();
   const { numerals } = await getFormatPrefs();
   const today = todayIST();

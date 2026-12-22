@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CATEGORIES, VEG_GROUPS } from "./modules.ts";
+import { ROLES } from "./roles.ts";
 
 // Error messages are translation keys under "validation.*" (with optional ":param"),
 // rendered by translateError() so every message is bilingual.
@@ -69,7 +70,7 @@ const withIdentifier = <T extends { email?: string; phone?: string }>(v: T, ctx:
 
 export const userCreateSchema = userBase
   .extend({
-    role: z.enum(["STORE_USER", "ADMIN"]),
+    role: z.enum(ROLES),
     institutionId: opt(50),
   })
   .superRefine(withIdentifier);

@@ -1,7 +1,8 @@
 // Register definitions. Each paper register is configured here; one generic engine handles
 // entry, approval, stock posting, listing, printing and export. Pure data so client and server share it.
 
-export type Role = "STORE_USER" | "ADMIN";
+import type { Role } from "./roles.ts";
+export type { Role };
 
 export const MODULE_KEYS = [
   "grain",
@@ -97,6 +98,8 @@ export const EXPENSE_CATEGORIES = ["SERVICE", "PURCHASE", "MAINTENANCE", "UTILIT
 const PROVISIONS = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS"] as const;
 // The store user records; the admin views, approves, rejects and unlocks (stock adjustments are the admin's own).
 const STORE: readonly Role[] = ["STORE_USER"];
+// Akshay Bhandar's registers: its own user records them too.
+const BHANDAR: readonly Role[] = ["STORE_USER", "BHANDAR_USER"];
 
 export const MODULES: Record<ModuleKey, ModuleConfig> = {
   grain: {
@@ -108,7 +111,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: [],
-    createRoles: STORE,
+    createRoles: BHANDAR,
     listed: true,
   },
   meals: {
@@ -123,7 +126,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "dinner", type: "textarea" },
     ],
     lineExtras: [],
-    createRoles: STORE,
+    createRoles: BHANDAR,
     listed: true,
   },
   milk: {
@@ -134,7 +137,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     // Quantity only: the register shows date, litres ordered and who entered it.
     header: [{ name: "milkQty", type: "number", required: true }],
     lineExtras: [],
-    createRoles: STORE,
+    createRoles: BHANDAR,
     listed: true,
   },
   vegetables: {
@@ -144,7 +147,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: [],
-    createRoles: STORE,
+    createRoles: BHANDAR,
     listed: true,
   },
   fruit: {
@@ -154,7 +157,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: ["source", "donorName"],
-    createRoles: STORE,
+    createRoles: BHANDAR,
     listed: true,
   },
   personal: {

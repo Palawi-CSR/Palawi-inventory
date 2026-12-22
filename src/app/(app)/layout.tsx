@@ -9,7 +9,8 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Nav, type NavItem } from "@/components/nav";
 import { Bell } from "lucide-react";
-import { notificationWhere, syncGateArrivals } from "@/lib/transfers";
+import { bhandarWaitingWhere, notificationWhere, syncGateArrivals } from "@/lib/transfers";
+import { TransferPopup } from "@/components/transfer-popup";
 import { gateEnabled } from "@/lib/gate-source";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -18,12 +19,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { locale } = await getFormatPrefs();
   const db = tenantDb(session.clientId);
 
+  const isBhandar = session.role === "BHANDAR_USER";
   const hasGate = await gateEnabled(session.clientId);
-  if (hasGate) await syncGateArrivals(session.clientId);
-  const [client, institution, unread] = await Promise.all([
+  if (hasGate && !isBhandar) await syncGateArrivals(session.clientId);
+  const [client, institution, unread, waiting] = await Promise.all([
     prisma.client.findUnique({ where: { id: session.clientId } }),
     session.institutionId ? db.institution.findFirst({ where: { id: session.institutionId } }) : null,
     db.notification.count({ where: { ...notificationWhere(session), NOT: { readBy: { has: session.userId } } } }),
+    isBhandar ? db.transfer.count({ where: bhandarWaitingWhere }) : 0,
   ]);
 
   const isAdmin = session.role === "ADMIN";
@@ -32,7 +35,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const reg = t("nav.registers");
   const stock = t("nav.stock");
   const admin = t("nav.administration");
-  const items: NavItem[] = [
+  // The Akshay Bhandar user's menu: the kitchen store only.
+  const bhandarItems: NavItem[] = [
+    { href: "/", label: t("nav.dashboard"), icon: "home" },
+    { href: "/receive", label: t("receive.title"), icon: "inbox", group: bhandar, badge: waiting },
+    { href: "/registers/grain", label: t("modules.grain"), icon: "wheat", group: bhandar },
+    { href: "/registers/meals", label: t("modules.meals"), icon: "meal", group: bhandar },
+    { href: "/registers/milk", label: t("modules.milk"), icon: "milk", group: bhandar },
+    { href: "/registers/vegetables", label: t("modules.vegetables"), icon: "carrot", group: bhandar },
+    { href: "/registers/fruit", label: t("modules.fruit"), icon: "apple", group: bhandar },
+    { href: "/sahbhojan", label: t("nav.sahbhojan"), icon: "handPlatter", group: bhandar },
+    { href: "/cylinders", label: t("nav.cylinders"), icon: "flame", group: bhandar },
+    { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
+    { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
+    { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
+    { href: "/settings", label: t("nav.settings"), icon: "settings" },
+  ];
+  const items: NavItem[] = isBhandar ? bhandarItems : [
     { href: "/", label: t("nav.dashboard"), icon: "home" },
     ...(hasGate
       ? ([
@@ -110,6 +129,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main id="main" className="min-w-0 flex-1">
           {children}
         </main>
+        {isBhandar && (
+          <TransferPopup
+            labels={{
+              title: t("receive.popupTitle"),
+              intro: t("receive.popupIntro"),
+              open: t("receive.open"),
+              openAll: t("receive.openAll"),
+              later: t("receive.later"),
+            }}
+          />
+        )}
       </div>
     </div>
   );

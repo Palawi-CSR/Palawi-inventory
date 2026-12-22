@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session-token";
+import { canOpen } from "@/lib/roles";
 
 const PUBLIC_PATHS = ["/login"];
 
@@ -18,6 +19,14 @@ export async function middleware(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = "/";
     url.search = "";
+    return NextResponse.redirect(url);
+  }
+  // The Akshay Bhandar user sees only the kitchen store's pages.
+  if (session && !canOpen(session.role, pathname)) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "denied" }, { status: 403 });
+    const url = req.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "?denied=1";
     return NextResponse.redirect(url);
   }
   return NextResponse.next();

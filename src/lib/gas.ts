@@ -6,9 +6,10 @@ import { dateToDay, dayToDate, type EngineResult } from "./entries";
 import { OTHER } from "./modules";
 import { afterMainEnd, checkFillWeights, checkMainEndWeight, cylinderState, type FillLike } from "./gas-rules";
 import type { Session } from "./session-token";
+import { recordsBhandar } from "./roles";
 
 // Cylinders and their fills are recorded by the store user; the admin views them.
-const canRecord = (s: Session) => s.role === "STORE_USER" && !!s.institutionId;
+const canRecord = (s: Session) => recordsBhandar(s.role) && !!s.institutionId;
 
 export type GasResult = EngineResult | { ok: false; error: string; errors: Record<string, string> };
 

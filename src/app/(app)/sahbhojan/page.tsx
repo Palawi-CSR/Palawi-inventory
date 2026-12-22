@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Plus } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { formatDate } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
@@ -33,7 +34,7 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
   const { start, end } = monthRange(month);
   const db = tenantDb(session.clientId);
   const today = todayIST();
-  const canAct = session.role === "STORE_USER";
+  const canAct = recordsBhandar(session.role);
   const where = session.institutionId ? { institutionId: session.institutionId } : {};
   const monthWhere = { ...where, date: { gte: start, lt: end } };
   const total = await db.sahbhojan.count({ where: monthWhere });

@@ -36,6 +36,7 @@
   },
   "roles": {
     "STORE_USER": "Store User",
+    "BHANDAR_USER": "Akshay Bhandar User",
     "ADMIN": "Admin (Superintendent)"
   },
   "nav": {
@@ -152,6 +153,7 @@
     "cannotDeactivateSelf": "You cannot deactivate yourself.",
     "roleHelp": {
       "STORE_USER": "Enters daily data. Can correct or delete only their own entries.",
+      "BHANDAR_USER": "Works only in Akshay Bhandar (the kitchen store): its registers, Sahbhojan, gas cylinders and stock. Accepts material the store sends to Akshay Bhandar.",
       "ADMIN": "Sees everything; manages items, users and settings."
     }
   },
@@ -928,5 +930,20 @@
       "TRANSFER_SHORT": "Short: {department} received {qty} of {sent} {unit} {material} ({short} {unit} less)",
       "TRANSFER_REJECTED": "{department} rejected {qty} {unit} {material}: {reason}"
     }
+  },
+  "receive": {
+    "title": "Material to accept",
+    "intro": "Material the store has sent to Akshay Bhandar. Count it, then accept it (it is added to stock straight away) or refuse it with a reason.",
+    "waiting": "To accept",
+    "done": "Accepted / refused",
+    "open": "Open and accept",
+    "openAll": "See all",
+    "later": "Later",
+    "emptyWaiting": "Nothing is waiting to be accepted.",
+    "emptyDone": "Nothing was accepted or refused this month.",
+    "popupTitle": "Material has arrived",
+    "popupIntro": "The store has sent this to Akshay Bhandar. Check it and accept it.",
+    "popupLine": "{material}: {qty} {unit} (sent by {by})",
+    "dashboard": "{count} material sent by the store is waiting to be accepted"
   }
 }

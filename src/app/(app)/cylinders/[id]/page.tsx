@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { formatNumber } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
@@ -28,7 +29,7 @@ export default async function CylinderPage({ params, searchParams }: { params: P
   if (!c) notFound();
   const t = await getTranslations();
   const { numerals } = await getFormatPrefs();
-  const canAct = session.role === "STORE_USER";
+  const canAct = recordsBhandar(session.role);
   const total = await db.gasFill.count({ where: { cylinderId: id } });
   const pg = paging(total, pageParam(sp.page), PAGE_SIZE);
   const [fills, all] = await Promise.all([

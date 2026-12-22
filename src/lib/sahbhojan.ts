@@ -6,6 +6,7 @@ import { normalizeMobile } from "./format";
 import { dateToDay, dayToDate, type EngineResult } from "./entries";
 import { FOLLOW_UPS, SAHBHOJAN_MEALS, SAHBHOJAN_REASONS, SNOOZE_DAYS, addDays, followUpDateFor, reminders } from "./sahbhojan-rules";
 import type { Session } from "./session-token";
+import { recordsBhandar } from "./roles";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "required");
 const optText = (max: number) => z.string().trim().max(max, `tooLong:${max}`).optional().transform((v) => v || null);
@@ -36,7 +37,7 @@ export const sahbhojanSchema = z
 export type SahbhojanInput = z.infer<typeof sahbhojanSchema>;
 
 // Bookings, meal status and follow-up calls are recorded by the store user; the admin views them.
-const canRecord = (session: Session) => session.role === "STORE_USER" && !!session.institutionId;
+const canRecord = (session: Session) => recordsBhandar(session.role) && !!session.institutionId;
 
 function followUpFields(input: SahbhojanInput) {
   const next = followUpDateFor(input.date, input.followUp, input.followUpCustom);

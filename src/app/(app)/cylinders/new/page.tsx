@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
+import { recordsBhandar } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { PageHeader } from "@/components/ui/card";
 import { CylinderForm } from "../cylinder-form";
@@ -12,7 +13,7 @@ export async function generateMetadata() {
 
 export default async function NewCylinderPage() {
   const session = await requireUser();
-  if (session.role !== "STORE_USER") redirect("/cylinders");
+  if (!recordsBhandar(session.role)) redirect("/cylinders");
   const t = await getTranslations();
   // Suggest the next free number.
   const tags = (await tenantDb(session.clientId).gasCylinder.findMany({ where: { institutionId: session.institutionId ?? undefined }, select: { tag: true } })).map((c) => c.tag);

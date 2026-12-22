@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { cn } from "@/lib/utils";
+import { requireUser } from "@/lib/auth";
 
 /** Sahbhojan bookings and the older donation receipts live under one menu item. */
 export async function SahbhojanTabs({ active }: { active: "bookings" | "receipts" }) {
+  // Donation receipts are not part of the Akshay Bhandar user's work, so they get no tabs.
+  if ((await requireUser()).role === "BHANDAR_USER") return null;
   const t = await getTranslations("sahbhojan.tabs");
   const tab = (key: "bookings" | "receipts", href: string) => (
     <Link

@@ -35,6 +35,10 @@ import { loadCylinders } from "@/lib/gas";
 import { storeStatus } from "@/lib/gas-rules";
 import { unitLabel } from "@/lib/units";
 import { mealLabel } from "@/lib/sahbhojan-rules";
+import { BHANDAR_MODULES } from "@/lib/roles";
+import { MODULES } from "@/lib/modules";
+import { bhandarWaitingWhere } from "@/lib/transfers";
+import { PackageOpen } from "lucide-react";
 
 const CARDS = [
   { key: "grain", href: "/registers/grain", icon: Wheat, daily: true },
@@ -57,6 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { locale, numerals } = await getFormatPrefs();
   const { denied } = await searchParams;
   const isAdmin = session.role === "ADMIN";
+  const isBhandar = session.role === "BHANDAR_USER";
   if (!session.institutionId) return <Notice tone="alert">{t("home.noInstitution")}</Notice>;
   const d = await dashboardData(tenantDb(session.clientId), session, locale);
   const n = (v: number) => formatNumber(v, { numerals });
@@ -104,6 +109,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         })}
       </section>
 
+      {isBhandar && (
+        <Suspense fallback={null}>
+          <WaitingCard session={session} numerals={numerals} />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
         <GasAlert session={session} />
       </Suspense>
@@ -114,7 +124,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Card>
         <CardTitle>{t("home.registersTitle")}</CardTitle>
         <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {CARDS.filter((c) => !("adminOnly" in c) || isAdmin).map((c) => {
+          {CARDS.filter((c) => (!("adminOnly" in c) || isAdmin) && (!isBhandar || (BHANDAR_MODULES as readonly string[]).includes(c.key))).map((c) => {
             const Icon = c.icon;
             const filled = "daily" in c && d.filledToday.includes(c.key);
             return (
@@ -186,7 +196,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               ))}
             </ul>
           )}
-          {!isAdmin && (
+          {MODULES.purchase.createRoles.includes(session.role) && (
             <Link href="/registers/purchase/new" className="inline-flex min-h-11 items-center rounded-xl bg-primary-600 px-4 text-white hover:bg-primary-700">
               + {t("stock.addPurchase")}
             </Link>
@@ -398,6 +408,20 @@ async function SahbhojanCard({ session, numerals }: { session: Session; numerals
         ))}
       </ul>
     </Card>
+  );
+}
+
+/** Akshay Bhandar user: material the store has sent that is waiting to be accepted. */
+async function WaitingCard({ session, numerals }: { session: Session; numerals: NumeralStyle }) {
+  const waiting = await tenantDb(session.clientId).transfer.count({ where: bhandarWaitingWhere });
+  if (!waiting) return null;
+  const t = await getTranslations();
+  return (
+    <Link href="/receive" className="flex items-center gap-3 rounded-card border border-primary-300 bg-primary-50 p-4 font-medium text-primary-800 hover:border-primary-500">
+      <PackageOpen size={22} aria-hidden className="shrink-0 text-primary-600" />
+      <span className="flex-1">{t("receive.dashboard", { count: formatNumber(waiting, { numerals }) })}</span>
+      <span aria-hidden>→</span>
+    </Link>
   );
 }
 
