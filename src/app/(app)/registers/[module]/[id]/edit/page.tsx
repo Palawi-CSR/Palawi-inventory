@@ -49,7 +49,7 @@ export default async function EditEntryPage({ params }: { params: Promise<{ modu
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("entries.editTitle", { register: t(`modules.${module}`) })} intro={t("entries.pendingNote")} />
+      <PageHeader title={t("entries.editTitle", { register: t(`modules.${module}`) })} />
       <EntryForm
         module={module}
         action={saveEntry.bind(null, module, entry.id)}

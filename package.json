@@ -10,8 +10,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
-    "db:push": "prisma db push",
-    "db:migrate": "prisma db push",
+    "db:push": "node scripts/prisma.mjs db push",
+    "db:migrate": "node scripts/prisma.mjs db push",
     "db:seed": "node prisma/seed.mts",
     "palette": "node scripts/extract-palette.mjs",
     "icons": "node scripts/make-icons.mjs"

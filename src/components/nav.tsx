@@ -18,6 +18,8 @@ import {
   Milk,
   Globe,
   History,
+  Inbox,
+  Truck,
   Home,
   IndianRupee,
   List,
@@ -65,6 +67,8 @@ const ICONS = {
   scale: Scale,
   list: List,
   upload: Upload,
+  inbox: Inbox,
+  truck: Truck,
 };
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; group?: string };

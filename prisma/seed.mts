@@ -4,6 +4,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { defaultItems } from "../src/lib/default-items.ts";
+import { inventoryDatabaseUrl } from "../src/lib/db-url.ts";
 
 try {
   process.loadEnvFile();
@@ -11,7 +12,7 @@ try {
   // .env is optional when variables come from the environment.
 }
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ datasourceUrl: inventoryDatabaseUrl() });
 
 function env(name: string): string {
   const v = process.env[name];

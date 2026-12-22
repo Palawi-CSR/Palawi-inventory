@@ -8,6 +8,9 @@ import { localName } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Nav, type NavItem } from "@/components/nav";
+import { Bell } from "lucide-react";
+import { notificationWhere, syncGateArrivals } from "@/lib/transfers";
+import { gateEnabled } from "@/lib/gate-source";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser();
@@ -15,35 +18,47 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { locale } = await getFormatPrefs();
   const db = tenantDb(session.clientId);
 
-  const [client, institution] = await Promise.all([
+  const hasGate = await gateEnabled(session.clientId);
+  if (hasGate) await syncGateArrivals(session.clientId);
+  const [client, institution, unread] = await Promise.all([
     prisma.client.findUnique({ where: { id: session.clientId } }),
     session.institutionId ? db.institution.findFirst({ where: { id: session.institutionId } }) : null,
+    db.notification.count({ where: { ...notificationWhere(session), NOT: { readBy: { has: session.userId } } } }),
   ]);
 
   const isAdmin = session.role === "ADMIN";
+  const inventory = t("nav.inventory");
+  const bhandar = t("nav.akshayBhandar");
   const reg = t("nav.registers");
   const stock = t("nav.stock");
   const admin = t("nav.administration");
   const items: NavItem[] = [
     { href: "/", label: t("nav.dashboard"), icon: "home" },
-    { href: "/registers/grain", label: t("modules.grain"), icon: "wheat", group: reg },
-    { href: "/registers/meals", label: t("modules.meals"), icon: "meal", group: reg },
-    { href: "/registers/milk", label: t("modules.milk"), icon: "milk", group: reg },
-    { href: "/registers/vegetables", label: t("modules.vegetables"), icon: "carrot", group: reg },
-    { href: "/registers/fruit", label: t("modules.fruit"), icon: "apple", group: reg },
+    ...(hasGate
+      ? ([
+          { href: "/incoming", label: t("incoming.title"), icon: "inbox", group: inventory },
+          { href: "/transfers", label: t("transfers.title"), icon: "truck", group: inventory },
+        ] as NavItem[])
+      : []),
+    // Akshay Bhandar (the kitchen store): everything about food.
+    { href: "/registers/grain", label: t("modules.grain"), icon: "wheat", group: bhandar },
+    { href: "/registers/meals", label: t("modules.meals"), icon: "meal", group: bhandar },
+    { href: "/registers/milk", label: t("modules.milk"), icon: "milk", group: bhandar },
+    { href: "/registers/vegetables", label: t("modules.vegetables"), icon: "carrot", group: bhandar },
+    { href: "/registers/fruit", label: t("modules.fruit"), icon: "apple", group: bhandar },
+    { href: "/sahbhojan", label: t("nav.sahbhojan"), icon: "handPlatter", group: bhandar },
+    { href: "/cylinders", label: t("nav.cylinders"), icon: "flame", group: bhandar },
     { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: reg },
     { href: "/registers/cleaning", label: t("modules.cleaning"), icon: "spray", group: reg },
     { href: "/registers/utensils", label: t("modules.utensils"), icon: "book", group: reg },
     { href: "/registers/expenses", label: t("modules.expenses"), icon: "rupee", group: reg },
-    { href: "/gate", label: t("modules.gate"), icon: "door", group: reg },
+    // Visits are recorded in the Gate Register app; this app's own gate pages stay for clients without it.
+    ...(hasGate ? [] : ([{ href: "/gate", label: t("modules.gate"), icon: "door", group: reg }] as NavItem[])),
     { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
     { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
     { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
-    { href: "/cylinders", label: t("nav.cylinders"), icon: "flame", group: stock },
-    { href: "/sahbhojan", label: t("nav.sahbhojan"), icon: "handPlatter", group: stock },
     ...(isAdmin
       ? ([
-          { href: "/approvals", label: t("nav.approvals"), icon: "check", group: admin },
           { href: "/registers/adjustment", label: t("modules.adjustment"), icon: "scale", group: admin },
           { href: "/items", label: t("nav.items"), icon: "list", group: admin },
           { href: "/imports", label: t("nav.imports"), icon: "upload", group: admin },
@@ -69,6 +84,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <p className="truncate text-sm font-semibold text-primary-800">{client ? localName(client, locale) : ""}</p>
             <p className="truncate text-xs text-ink-muted">{institution ? localName(institution, locale) : t("home.noInstitution")}</p>
           </div>
+          <Link
+            href="/notifications"
+            className="relative flex size-11 shrink-0 items-center justify-center rounded-xl border border-primary-200 bg-white text-primary-800 hover:bg-primary-50"
+            aria-label={unread ? t("notifications.unread", { count: unread }) : t("notifications.title")}
+          >
+            <Bell size={20} aria-hidden />
+            {unread > 0 && (
+              <span aria-hidden className="absolute -right-1 -top-1 min-w-5 rounded-full bg-primary-600 px-1 text-center text-xs font-semibold leading-5 text-white">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            )}
+          </Link>
           <LanguageSwitch className="hidden sm:inline-flex" />
         </div>
       </header>

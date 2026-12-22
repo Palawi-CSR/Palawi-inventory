@@ -8,18 +8,18 @@ one client's data is never visible to another.
 
 | Area | Store User | Admin |
 |---|---|---|
-| **Registers** — grain & provisions, meals, vegetables, fruit, monthly personal items, cleaning supplies, utensils/bedding/stationery, expenses, stock in (purchase / donation / opening) | Enter, edit or delete own entries while pending | View all, approve / reject (reason) / unlock (reason), approve a whole day, record medical officer verification, stock adjustments |
-| **Milk register** — only milk ordered (litres, rate, dairy) per day; no "used" entry. The register shows the month's total litres, amount and average per day; print / Excel end with the month total. Milk is not a stock item | Record, edit own pending entries | View, approve / reject |
+| **Registers** — grain & provisions, meals, vegetables, fruit, monthly personal items, cleaning supplies, utensils/bedding/stationery, expenses, stock in (purchase / donation / opening) | Enter, correct or delete own entries | View all, record medical officer verification, stock adjustments |
+| **Milk register** — only litres ordered per day (no price, no "used" entry). The list shows date, milk ordered and entered by, with the month's total litres and average per day; print / Excel end with the month total. Milk is not a stock item | Record, correct own entries | View |
 | **Gas cylinders** — each cylinder has a number painted / stuck on it (1, 2, 3 …). Per fill: weight empty before filling and full after (gas = difference), put on the stove, weight when the main stove stops (more than the empty weight → low flame), empty. Short fills against capacity and "no full cylinder in store" are red alerts. Month summary: refills, gas filled / used, cost, days a cylinder lasts | Add cylinders, record each step, undo the last step | View |
-| **Stock** — balances (approved only, pending shown separately), item ledger, days of stock left, low/out alerts (red), monthly statement + Excel | View | View, item master (add / edit / deactivate) |
-| **Gate register** — visits by date, visitor profiles (de-duplicated by mobile + name), donation visits create a Donation and a pending stock-in entry | Record visits; mobiles masked, DOB hidden | Full view, approve / reject |
+| **Stock** — balances from everything recorded, item ledger, days of stock left, low/out alerts (red), monthly statement + Excel | View | View, item master (add / edit / deactivate) |
+| **Gate register** — visits by date, visitor profiles (de-duplicated by mobile + name), donation visits create a Donation and a stock-in entry | Record visits; mobiles masked, DOB hidden | Full view |
 | **Sahbhojan (सहभोजन)** — meal donors: name, mobile, reason, date, meal. Reminders for meals in the next 7 days, meals not yet marked served, and follow-up calls ("last time you gave a meal on … — would you like to give it this time too?"), with Call and WhatsApp links. Default follow-up is 15 days before the same date next year (or 6 / 3 months, a chosen date, none). "Book again" pre-fills the new booking and closes the call | Add, edit, mark served / cancelled, record call outcome (book again, call later in 7 days, not this time) | View |
-| **Donations & receipts** (tab under Sahbhojan) — list, bilingual **PDF receipt** (only after approval, numbered `PALAWI/2026-27/0001`) | View | View |
+| **Donations & receipts** (tab under Sahbhojan) — list, bilingual **PDF receipt** (numbered `PALAWI/2026-27/0001`) | View | View |
 | **Excel import** — upload → dry-run review (flags, note rows) → import → rollback | — | Yes |
 | **Dashboard** — KPIs, today's tasks, low stock, clickable register cards | Reduced | + charts (each with table view and CSV), recent activity |
 | **Data entry helpers** — every drop-down has an "Other" choice where it makes sense (a new item is added to the item list with the typed name; a custom unit; other purpose / meal / source); a microphone on text boxes for Marathi or English voice typing (Chrome / Edge / Android); units nag, kg, g first, and a quantity can be typed in g for an item kept in kg (or ml for l) | Yes | Yes |
-| **Lists** — month by month with page numbers (registers, gate, visitors, Sahbhojan, donations, cylinders, item ledger, audit log) | Yes | Yes |
-| **Print / Excel** — every register prints in a paper-book layout; the "अधिक्षकाची सही" column becomes "Approved by … on …" | Yes | Yes |
+| **Lists** — tables, month by month with page numbers (registers, gate, visitors, Sahbhojan, donations, cylinders, item ledger, audit log) | Yes | Yes |
+| **Print / Excel** — every register prints in a paper-book layout; with an "entered by" column | Yes | Yes |
 
 No child records are kept (client decision): the daily child count is a number on each entry, and personal items are recorded by item and quantity.
 
@@ -71,10 +71,10 @@ Vercel project's environment variables.
   cross-tenant writes and hides soft-deleted rows (`deletedAt: { isSet: false }` — on MongoDB unset fields are missing, not null).
 - **One generic register engine** (`src/lib/modules.ts` config + `src/lib/entries.ts`): each paper register is a config
   (categories, line mode, header fields). All stock-moving registers post to one **stock ledger** (`stock_movements`);
-  balance = sum of **approved** movements, never an editable number. Ledger maths: `src/lib/stock.ts` (unit tested).
-- **Approval workflow**: entries start Pending; admin approves (stock check against approved stock; a reason is required to
-  approve into negative stock), rejects with reason, unlocks with reason, or approves a whole day. Approved entries are locked.
-  Everything is written to the audit log.
+  balance = sum of movements, never an editable number. Ledger maths: `src/lib/stock.ts` (unit tested).
+- **No approval step** (client decision, Dec 2026): entries, gate visits and donations are final when saved and count in
+  stock straight away (a stock check stops taking out more than is there). Only the person who made an entry can correct
+  or delete it. Everything is written to the audit log. (The `status` columns remain in the database for older records.)
 - **Gate import** (`src/lib/gate.ts`, `src/lib/gate-import.ts`): canonical purposes ("school/Collage Visit" → School/college),
   DOB placeholders and corrupt dates flagged (a header dated year 26184 is inferred as the next day), mobiles normalised,
   visitors de-duplicated; a failed import cleans up after itself.

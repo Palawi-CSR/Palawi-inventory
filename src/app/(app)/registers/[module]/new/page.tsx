@@ -21,7 +21,7 @@ export default async function NewEntryPage({ params }: { params: Promise<{ modul
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("entries.newTitle", { register: t(`modules.${module}`) })} intro={t("entries.pendingNote")} />
+      <PageHeader title={t("entries.newTitle", { register: t(`modules.${module}`) })} />
       <EntryForm
         module={module}
         action={saveEntry.bind(null, module, null)}

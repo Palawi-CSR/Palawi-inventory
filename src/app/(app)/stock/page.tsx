@@ -60,7 +60,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <Card className="p-0 sm:p-0">
         <DataTable
           empty={t("common.noRecords")}
-          columns={[t("entries.item"), t("stock.balance"), t("stock.pendingIn"), t("stock.pendingOut"), t("stock.reorderLevel"), t("stock.daysLeft"), t("stock.status")]}
+          columns={[t("entries.item"), t("stock.balance"), t("stock.reorderLevel"), t("stock.daysLeft"), t("stock.status")]}
           rows={rows.map((r) => {
             const unit = unitLabel(t, r.unit);
             return {
@@ -70,8 +70,6 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                   {r.name}
                 </Link>,
                 <span key="b" className="font-semibold">{`${n(r.balance)} ${unit}`}</span>,
-                r.pendingIn ? `+${n(r.pendingIn)}` : "—",
-                r.pendingOut ? `−${n(r.pendingOut)}` : "—",
                 r.reorderLevel != null ? `${n(r.reorderLevel)} ${unit}` : "—",
                 r.daysLeft != null ? n(r.daysLeft) : "—",
                 <StockBadge key="s" status={r.status} />,

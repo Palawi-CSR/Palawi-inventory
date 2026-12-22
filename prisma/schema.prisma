@@ -439,3 +439,87 @@ model Counter {
   @@unique([clientId, name])
   @@map("counters")
 }
+
+/// One material line of a Gate Register donation (Palawi-CSR.gate_register.donations[i]), created the first time it
+/// is allocated. Not a copy of the gate entry: it only holds how much of the line has been sent to departments, so
+/// two people allocating the same line at once cannot send more than was received (the update is conditional).
+model GateLine {
+  id           String   @id @default(cuid()) @map("_id")
+  clientId     String
+  /// _id of the gate_register document (hex).
+  gateEntryId  String
+  /// Gate registration number, e.g. PLW-000005.
+  gateRef      String?
+  lineIndex    Int
+  material     String
+  qty          Float
+  unit         String
+  /// Day of the gate entry, 00:00 UTC.
+  gateDate     DateTime
+  /// Sum of sent quantities of transfers that are not rejected or failed.
+  allocatedQty Float    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([clientId, gateEntryId, lineIndex])
+  @@map("gate_lines")
+}
+
+/// Material sent from the incoming gate stock to a department, and what the department received.
+model Transfer {
+  id             String    @id @default(cuid()) @map("_id")
+  clientId       String
+  institutionId  String?
+  gateLineId     String
+  gateEntryId    String
+  gateRef        String?
+  gateDate       DateTime
+  material       String
+  unit           String
+  /// AKSHAY_BHANDAR | SCHOOL | MEDTRACK | SRP
+  department     String
+  sentQty        Float
+  receivedQty    Float?
+  /// PENDING | TRANSFERRED | RECEIVED | PARTIALLY_RECEIVED | REJECTED | FAILED
+  status         String
+  note           String?
+  receiveNote    String?
+  rejectReason   String?
+  /// Akshay Bhandar: the item the material was taken into stock as, and the stock-in entry.
+  itemId         String?
+  entryId        String?
+  sentById       String
+  sentByName     String
+  sentAt         DateTime  @default(now())
+  receivedById   String?
+  receivedByName String?
+  receivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([clientId, department, status])
+  @@index([clientId, gateDate])
+  @@index([gateLineId])
+  @@map("transfers")
+}
+
+/// Something people should know about: a gate arrival, a transfer sent, received, rejected or short.
+model Notification {
+  id         String   @id @default(cuid()) @map("_id")
+  clientId   String
+  /// Who it is for: a department, or null for the central store and admins.
+  department String?
+  /// GATE_ARRIVAL | TRANSFER_SENT | TRANSFER_RECEIVED | TRANSFER_SHORT | TRANSFER_REJECTED
+  type       String
+  /// Translation values (material, qty, unit, department, gateRef ...).
+  data       Json?
+  link       String?
+  /// Unique per client, so the same event is never announced twice.
+  dedupeKey  String
+  readBy     String[]
+  createdAt  DateTime @default(now())
+
+  @@unique([clientId, dedupeKey])
+  @@index([clientId, createdAt])
+  @@map("notifications")
+}

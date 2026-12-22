@@ -5,7 +5,7 @@ import { tenantDb } from "./tenant";
 import { DONATION_TYPES, PURPOSES, visitorKey } from "./gate";
 import { normalizeMobile } from "./format";
 import { OTHER } from "./modules";
-import { approveDonations, approveEntry, createEntry, dayToDate, type EngineResult } from "./entries";
+import { approveDonations, createEntry, dayToDate, type EngineResult } from "./entries";
 import type { Session } from "./session-token";
 import type { LineInput } from "./entry-form";
 
@@ -107,6 +107,10 @@ export async function createVisit(session: Session, input: VisitInput, today: st
       visitNo: visitor.visitCount,
       flags: [],
       createdById: session.userId,
+      // No approval step: a visit is final when the gate records it.
+      status: "APPROVED",
+      approvedById: session.userId,
+      approvedAt: new Date(),
     },
   });
   await audit(session, { action: "create", entity: "Visit", entityId: visit.id, newValue: { ...input, mobile: input.mobile ? "[set]" : null } });
@@ -160,44 +164,8 @@ export async function createVisit(session: Session, input: VisitInput, today: st
       },
     });
     await audit(session, { action: "create", entity: "Donation", entityId: donation.id, newValue: { type: donation.type, amount: donation.amount, description: donation.description, entryId } });
+    // Final at once, so the donation gets its receipt number now.
+    await db.$transaction((tx) => approveDonations(session, tx, { id: donation.id }));
   }
   return { ok: true, id: visit.id };
-}
-
-/** Approves a visit together with its donation and the donation's stock-in entry. */
-export async function approveVisit(session: Session, id: string): Promise<EngineResult> {
-  if (session.role !== "ADMIN") return { ok: false, error: "common.denied" };
-  const db = tenantDb(session.clientId);
-  const v = await db.visit.findFirst({ where: { id } });
-  if (!v) return { ok: false, error: "entries.notFound" };
-  if (v.status !== "PENDING") return { ok: false, error: "entries.notPending" };
-  const donations = await db.donation.findMany({ where: { visitId: id, status: "PENDING" } });
-  for (const d of donations) {
-    if (d.entryId) {
-      const r = await approveEntry(session, d.entryId);
-      if (!r.ok && r.error !== "entries.notPending") return r;
-    }
-  }
-  await db.$transaction(async (tx) => {
-    await tx.visit.update({ where: { id }, data: { status: "APPROVED", approvedById: session.userId, approvedAt: new Date() } });
-    await approveDonations(session, tx, { visitId: id });
-    await audit(session, { action: "approve", entity: "Visit", entityId: id }, tx);
-  });
-  return { ok: true, id };
-}
-
-export async function rejectVisit(session: Session, id: string, reason: string): Promise<EngineResult> {
-  if (session.role !== "ADMIN") return { ok: false, error: "common.denied" };
-  if (!reason.trim()) return { ok: false, error: "entries.reasonRequired" };
-  const db = tenantDb(session.clientId);
-  const v = await db.visit.findFirst({ where: { id } });
-  if (!v || v.status !== "PENDING") return { ok: false, error: "entries.notPending" };
-  const { rejectEntry } = await import("./entries");
-  for (const d of await db.donation.findMany({ where: { visitId: id } })) {
-    if (d.entryId) await rejectEntry(session, d.entryId, reason);
-    await db.donation.update({ where: { id: d.id }, data: { status: "REJECTED" } });
-  }
-  await db.visit.update({ where: { id }, data: { status: "REJECTED" } });
-  await audit(session, { action: "reject", entity: "Visit", entityId: id, reason });
-  return { ok: true, id };
 }

@@ -131,10 +131,8 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     categories: [],
     lineMode: "none",
     childCount: false,
-    header: [
-      { name: "milkQty", type: "number", required: true },
-      { name: "dairyName", type: "text" },
-    ],
+    // Quantity only: the register shows date, litres ordered and who entered it.
+    header: [{ name: "milkQty", type: "number", required: true }],
     lineExtras: [],
     createRoles: STORE,
     listed: true,
