@@ -83,7 +83,12 @@ export const UNIT_ALTERNATIVES: Record<string, Record<string, number>> = {
   g: { g: 1, kg: 1000 },
   l: { l: 1, ml: 0.001 },
   ml: { ml: 1, l: 1000 },
+  // Fruit and eggs come by the dozen but are given out by the piece (nag), and the other way round.
+  piece: { piece: 1, dozen: 12 },
+  dozen: { dozen: 1, piece: 1 / 12 },
 };
+/** Whether a quantity in `from` units can be turned into `to` units without asking (kg and nag cannot). */
+export const canConvert = (from: string, to: string) => from === to || !!UNIT_ALTERNATIVES[to]?.[from];
 /** Converts a quantity typed in `entered` units to the item's own unit. Unknown pairs are left as they are. */
 export function toItemUnit(qty: number, entered: string | null | undefined, itemUnit: string): number {
   const factor = entered ? UNIT_ALTERNATIVES[itemUnit]?.[entered] : undefined;
@@ -91,8 +96,11 @@ export function toItemUnit(qty: number, entered: string | null | undefined, item
 }
 /** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
 export const OTHER = "OTHER";
-/** Items with their own register instead of the stock ledger (milk is only ordered, never counted out). */
-export const REGISTER_ONLY_ITEM_CODES = ["MILK"] as const;
+/**
+ * Milk is a stock item: the milk register (and milk accepted from the gate) adds to it, and milk used is recorded in
+ * the grain & provisions register, which takes it out of stock.
+ */
+export const MILK_ITEM_CODE = "MILK";
 export const EXPENSE_CATEGORIES = ["SERVICE", "PURCHASE", "MAINTENANCE", "UTILITY", "MEDICAL", "OTHER"] as const;
 
 const PROVISIONS = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS"] as const;

@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { FileSpreadsheet, Plus, Printer } from "lucide-react";
+import { FileSpreadsheet, Minus, Plus, Printer } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
-import { isModuleKey, MODULES } from "@/lib/modules";
+import { isModuleKey, MILK_ITEM_CODE, MODULES } from "@/lib/modules";
 import { formatDate, formatNumber } from "@/lib/format";
 import { round } from "@/lib/stock";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames, monthRange, validMonth } from "@/lib/ui-data";
 import { summarise } from "@/lib/entry-view";
-import { dateToDay } from "@/lib/entries";
+import { dateToDay, getBalances } from "@/lib/entries";
 import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table";
@@ -52,12 +52,17 @@ export default async function RegisterPage({
   };
   const total = await db.entry.count({ where });
   const pg = paging(total, pageParam(sp.page), PAGE_SIZE);
-  const [entries, names, milkMonth] = await Promise.all([
+  const [entries, names, milkMonth, milkItem] = await Promise.all([
     db.entry.findMany({ where, orderBy: [{ date: "desc" }, { createdAt: "desc" }], skip: pg.skip, take: pg.take }),
     itemNames(db, locale),
     // Milk: the whole month's ordered quantity, whatever page is shown.
     module === "milk" ? db.entry.findMany({ where, select: { date: true, fields: true } }) : null,
+    module === "milk" ? db.item.findFirst({ where: { code: MILK_ITEM_CODE }, select: { id: true } }) : null,
   ]);
+  // Milk in stock now: ordered and received from the gate, less what the grain & provisions register says was used.
+  const milkLeft =
+    milkItem && session.institutionId ? (await getBalances(db, session.institutionId, { itemIds: [milkItem.id] })).get(milkItem.id)?.approved ?? 0 : 0;
+  const canRecordUse = MODULES.grain.createRoles.includes(session.role);
   const milk = milkMonth
     ? milkMonth.reduce(
         (a, e) => {
@@ -94,7 +99,8 @@ export default async function RegisterPage({
           ? [open(e.id, `${formatNumber(round(Number(f.milkQty ?? 0)), { numerals })} ${t("units.l")}`)]
           : [open(e.id, summaries.get(e.id))]),
         ...(cfg.childCount ? [e.childCount != null ? formatNumber(e.childCount, { numerals }) : "—"] : []),
-        e.createdByName,
+        // Accepted from the gate: say so, so nobody counts it twice.
+        f.transferId ? `${e.createdByName} · ${t("milk.fromGate", { ref: String(f.gateRef ?? "") })}` : e.createdByName,
       ],
     };
   });
@@ -127,7 +133,7 @@ export default async function RegisterPage({
       <MonthNav base={`/registers/${module}`} month={month} label={monthLabel(month, numerals)} />
 
       {milk && (
-        <section aria-label={t("milk.monthTotal")} className="grid grid-cols-2 gap-3">
+        <section aria-label={t("milk.monthTotal")} className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <div className="rounded-card border border-primary-100 bg-white p-4">
             <p className="text-sm text-ink-muted">{t("milk.monthTotal")}</p>
             <p className="text-2xl font-semibold text-primary-800">
@@ -140,6 +146,18 @@ export default async function RegisterPage({
               {formatNumber(milk.days.size, { numerals })}
               {milk.days.size > 0 && <span className="ml-2 text-base font-normal text-ink-muted">{t("milk.perDay", { qty: formatNumber(round(milk.qty / milk.days.size), { numerals }) })}</span>}
             </p>
+          </div>
+          <div className="col-span-2 flex flex-col gap-2 rounded-card border border-primary-300 bg-primary-50 p-4 lg:col-span-1">
+            <p className="text-sm text-ink-muted">{t("milk.inStock")}</p>
+            <p className={`text-2xl font-semibold ${milkLeft < 0 ? "text-alert-700" : "text-primary-800"}`}>
+              {formatNumber(round(milkLeft), { numerals })} {t("units.l")}
+            </p>
+            {canRecordUse && milkItem && (
+              <Link href={`/registers/grain/new?item=${milkItem.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Minus size={16} aria-hidden />
+                {t("milk.recordUse")}
+              </Link>
+            )}
           </div>
         </section>
       )}

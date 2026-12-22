@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { MODULES, OTHER, UNIT_ALTERNATIVES, UNITS, type HeaderField, type ModuleKey } from "@/lib/modules";
 import { SOURCES } from "@/lib/entry-form";
 import { unitLabel } from "@/lib/units";
+import { WHOLE_UNITS } from "@/lib/stock";
 import type { ItemOption } from "@/lib/ui-data";
 import type { ActionState } from "@/lib/validation";
 import { Button } from "./ui/button";
@@ -167,6 +168,10 @@ export function EntryForm({
             const p = `lines.${idx}`;
             const avail = l.itemId ? available[l.itemId] ?? 0 : null;
             const showAvail = avail !== null && (cfg.lineMode === "out" || cfg.lineMode === "kind");
+            // Vegetables/fruit: if some is in stock (e.g. from the gate) it is used first.
+            const showSameday = cfg.lineMode === "sameday" && avail !== null && avail > 0;
+            const whole = WHOLE_UNITS.has(typedUnit);
+            const stockLabel = (n: number) => `${fmtQty(n)} ${unitLabel(t, baseUnit)}`;
             return (
               <Card key={idx} className="grid gap-3 p-3 sm:grid-cols-12 sm:items-end sm:p-4">
                 {cfg.lineMode === "kind" && (
@@ -201,10 +206,11 @@ export function EntryForm({
                   </Select>
                   {!allowNew && !l.itemId && <p className="text-sm text-ink-muted">{t("entries.notInListOut")}</p>}
                   {showAvail && (
-                    <p className="text-sm text-ink-muted">
-                      {t("entries.available", { qty: `${fmtQty(avail!)} ${unit}` })}
+                    <p className={avail! <= 0 && cfg.lineMode === "out" ? "text-sm font-medium text-alert-700" : "text-sm text-ink-muted"}>
+                      {t("entries.available", { qty: stockLabel(avail!) })}
                     </p>
                   )}
+                  {showSameday && <p className="text-sm text-ink-muted">{t("entries.availableSameday", { qty: stockLabel(avail!) })}</p>}
                 </Field>
 
                 {isNew && (
@@ -231,7 +237,7 @@ export function EntryForm({
                   </>
                 )}
 
-                <QtyInput id={`${p}.qty`} label={`${t(cfg.qtyLabel ?? "entries.qty")} ${unit && `(${unit})`}`} value={l.qty} onChange={(v) => setLine(idx, { qty: v })} error={err(`${p}.qty`)} />
+                <QtyInput id={`${p}.qty`} label={`${t(cfg.qtyLabel ?? "entries.qty")} ${unit && `(${unit})`}`} value={l.qty} onChange={(v) => setLine(idx, { qty: v })} error={err(`${p}.qty`)} whole={whole} hint={whole ? t("entries.wholeHint") : undefined} />
                 {choices.length > 1 && (
                   <Field id={`${p}.unit`} label={t("entries.unitTyped")} className="sm:col-span-2">
                     <Select id={`${p}.unit`} name={`${p}.unit`} value={typedUnit} onChange={(e) => setLine(idx, { unit: e.target.value })}>
@@ -319,10 +325,20 @@ export function EntryForm({
   );
 }
 
-function QtyInput({ id, label, value, onChange, error }: { id: string; label: string; value: string; onChange: (v: string) => void; error?: string }) {
+function QtyInput({ id, label, value, onChange, error, whole, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; error?: string; whole?: boolean; hint?: string }) {
   return (
-    <Field id={id} label={label} error={error} className="sm:col-span-2">
-      <Input id={id} name={id} type="number" inputMode="decimal" min={0} step="any" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} />
+    <Field id={id} label={label} error={error} hint={hint} className="sm:col-span-2">
+      <Input
+        id={id}
+        name={id}
+        type="number"
+        inputMode={whole ? "numeric" : "decimal"}
+        min={0}
+        step={whole ? 1 : "any"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+      />
     </Field>
   );
 }

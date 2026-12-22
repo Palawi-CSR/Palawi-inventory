@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocationState, gateLines, gateMonthPattern, parseGateDate, receivedStatus, remaining } from "./transfer-rules.ts";
+import { allocationState, gateLines, gateMonthPattern, normalizeUnit, parseGateDate, receivedStatus, remaining } from "./transfer-rules.ts";
 
 test("reads Gate Register dates", () => {
   assert.equal(parseGateDate("22-Dec-26"), "2026-12-22");
@@ -38,4 +38,14 @@ test("allocation and receipt states", () => {
   assert.equal(receivedStatus(20, 18), "PARTIALLY_RECEIVED");
   assert.equal(receivedStatus(20, 21), null);
   assert.equal(receivedStatus(20, 0), null);
+});
+
+test("gate units are turned into this app's unit codes", () => {
+  assert.equal(normalizeUnit("litre"), "l");
+  assert.equal(normalizeUnit("Kg"), "kg");
+  assert.equal(normalizeUnit("nos"), "piece");
+  assert.equal(normalizeUnit("डझन"), "dozen");
+  assert.equal(normalizeUnit(""), "piece");
+  assert.equal(normalizeUnit("जुडी"), "जुडी");
+  assert.deepEqual(gateLines([{ material: "milk", quantity: 20, unit: "litre" }])[0].unit, "l");
 });

@@ -11,10 +11,15 @@ export type Line = {
 
 export type Movement = { itemId: string; qty: number; direction: "IN" | "OUT"; type: string };
 
-/** Turns a register entry's lines into stock-ledger movements according to the register's line mode. */
-export function linesToMovements(module: ModuleKey, lines: Line[]): Movement[] {
+/**
+ * Turns a register entry's lines into stock-ledger movements according to the register's line mode.
+ * `stock` (vegetables/fruit): what is already in stock per item. What is given out is taken from that stock first
+ * (e.g. fruit received at the gate); only the rest counts as bought or donated that day.
+ */
+export function linesToMovements(module: ModuleKey, lines: Line[], stock?: (itemId: string) => number): Movement[] {
   const mode = MODULES[module].lineMode;
   const out: Movement[] = [];
+  const used = new Map<string, number>();
   for (const l of lines) {
     if (!l.itemId) continue;
     const inQty = l.inQty ?? 0;
@@ -23,7 +28,11 @@ export function linesToMovements(module: ModuleKey, lines: Line[]): Movement[] {
       case "sameday": {
         const qty = outQty || inQty;
         if (qty > 0) {
-          out.push({ itemId: l.itemId, qty, direction: "IN", type: l.source === "donated" ? "donation" : "purchase" });
+          const left = Math.max(0, round((stock?.(l.itemId) ?? 0) - (used.get(l.itemId) ?? 0)));
+          const fromStock = Math.min(qty, left);
+          used.set(l.itemId, round((used.get(l.itemId) ?? 0) + fromStock));
+          const bought = round(qty - fromStock);
+          if (bought > 0) out.push({ itemId: l.itemId, qty: bought, direction: "IN", type: l.source === "donated" ? "donation" : "purchase" });
           out.push({ itemId: l.itemId, qty, direction: "OUT", type: "consumption" });
         }
         break;
@@ -87,6 +96,34 @@ export function findShortages(movements: Movement[], available: (itemId: string)
   }
   return out;
 }
+
+const effectOf = (movements: Movement[]) => {
+  const m = new Map<string, number>();
+  for (const x of movements) m.set(x.itemId, round((m.get(x.itemId) ?? 0) + (x.direction === "IN" ? x.qty : -x.qty)));
+  return m;
+};
+
+/**
+ * Items that would go below zero when an entry's movements change from `before` to `after` (a new entry has no
+ * `before`, a deleted one no `after`). `availableWithout(itemId)` is the stock without this entry. Only items the
+ * change makes worse are checked, so stock that is already wrong can still be corrected by adding to it.
+ */
+export function changeShortages(before: Movement[], after: Movement[], availableWithout: (itemId: string) => number): Shortage[] {
+  const was = effectOf(before);
+  const will = effectOf(after);
+  const out: Shortage[] = [];
+  for (const itemId of new Set([...was.keys(), ...will.keys()])) {
+    const effect = will.get(itemId) ?? 0;
+    if (effect >= (was.get(itemId) ?? 0)) continue;
+    const avail = round(availableWithout(itemId));
+    if (round(avail + effect) < 0) out.push({ itemId, need: round(Math.max(0, -effect)), available: avail });
+  }
+  return out;
+}
+
+/** Units that are counted, so only whole numbers make sense (2.5 nag is a mistake). */
+export const WHOLE_UNITS = new Set(["piece", "cylinder", "packet", "bag", "set"]);
+export const isWholeQty = (qty: number, unit: string) => !WHOLE_UNITS.has(unit) || Math.abs(qty - Math.round(qty)) < 1e-9;
 
 export type StockStatus = "ok" | "low" | "out";
 

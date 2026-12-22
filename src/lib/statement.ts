@@ -2,8 +2,9 @@ import "server-only";
 import type { TenantDb } from "./tenant";
 import { round } from "./stock";
 import { localName, type AppLocale } from "./format";
-import { REGISTER_ONLY_ITEM_CODES } from "./modules";
 import { monthRange } from "./ui-data";
+
+const DAILY = new Set(["VEGETABLE", "FRUIT"]);
 
 export type StatementRow = { id: string; name: string; unit: string; category: string; opening: number; received: number; consumed: number; closing: number };
 
@@ -11,7 +12,7 @@ export type StatementRow = { id: string; name: string; unit: string; category: s
 export async function monthlyStatement(db: TenantDb, institutionId: string, month: string, locale: AppLocale): Promise<StatementRow[]> {
   const { start, end } = monthRange(month);
   const [items, before, during] = await Promise.all([
-    db.item.findMany({ where: { category: { notIn: ["VEGETABLE", "FRUIT"] }, code: { notIn: [...REGISTER_ONLY_ITEM_CODES] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
+    db.item.findMany({ orderBy: [{ category: "asc" }, { code: "asc" }] }),
     db.stockMovement.groupBy({ by: ["itemId", "direction"], where: { institutionId, status: "APPROVED", date: { lt: start } }, _sum: { qty: true } }),
     db.stockMovement.groupBy({ by: ["itemId", "direction"], where: { institutionId, status: "APPROVED", date: { gte: start, lt: end } }, _sum: { qty: true } }),
   ]);
@@ -23,5 +24,6 @@ export async function monthlyStatement(db: TenantDb, institutionId: string, mont
       const consumed = round(sum(during, i.id, "OUT"));
       return { id: i.id, name: localName(i, locale), unit: i.unit, category: i.category, opening, received, consumed, closing: round(opening + received - consumed) };
     })
-    .filter((r) => r.opening || r.received || r.consumed);
+    // Vegetables and fruit bought and used the same day are left out; ones kept in stock (e.g. from the gate) are shown.
+    .filter((r) => (DAILY.has(r.category) ? r.opening || r.closing : r.opening || r.received || r.consumed));
 }

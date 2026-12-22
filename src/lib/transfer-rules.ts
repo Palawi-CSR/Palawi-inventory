@@ -35,6 +35,25 @@ export function gateMonthPattern(month: string): string {
 
 export type GateLineInput = { index: number; material: string; qty: number; unit: string; category: string | null };
 
+// The Gate Register app saves units as typed ("litre", "Kg", "nos", "डझन"); this app uses short codes.
+const UNIT_NAMES: Record<string, string> = {
+  l: "l", lt: "l", ltr: "l", ltrs: "l", litre: "l", litres: "l", liter: "l", liters: "l", "लिटर": "l", "लि": "l",
+  ml: "ml", millilitre: "ml", milliliter: "ml",
+  kg: "kg", kgs: "kg", kilo: "kg", kilos: "kg", kilogram: "kg", kilograms: "kg", "किलो": "kg", "कि": "kg",
+  g: "g", gm: "g", gms: "g", gram: "g", grams: "g", "ग्रॅम": "g",
+  piece: "piece", pieces: "piece", pc: "piece", pcs: "piece", nos: "piece", no: "piece", nag: "piece", "नग": "piece",
+  dozen: "dozen", dozens: "dozen", dz: "dozen", doz: "dozen", "डझन": "dozen",
+  packet: "packet", packets: "packet", pkt: "packet", "पाकीट": "packet", "पॅकेट": "packet",
+  bag: "bag", bags: "bag", "पोते": "bag", "बॅग": "bag",
+  set: "set", sets: "set", cylinder: "cylinder", cylinders: "cylinder",
+};
+/** A unit as typed at the gate turned into this app's unit code; unknown units are kept as typed. */
+export function normalizeUnit(unit: string | null | undefined): string {
+  const u = String(unit ?? "").trim();
+  if (!u) return "piece";
+  return UNIT_NAMES[u.toLowerCase().replace(/\.$/, "")] ?? u;
+}
+
 /** The usable material lines of a gate document's `donations` array (bad or empty rows are skipped, index kept). */
 export function gateLines(donations: unknown): GateLineInput[] {
   if (!Array.isArray(donations)) return [];
@@ -46,7 +65,7 @@ export function gateLines(donations: unknown): GateLineInput[] {
     const qty = Number(r.quantity ?? r.qty);
     if (!material || !Number.isFinite(qty) || qty <= 0) return;
     const category = typeof r.category === "string" && r.category.trim() ? r.category.trim() : null;
-    out.push({ index, material, qty, unit: String(r.unit ?? "").trim() || "piece", category });
+    out.push({ index, material, qty, unit: normalizeUnit(r.unit as string | undefined), category });
   });
   return out;
 }

@@ -19,23 +19,23 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames } from "@/lib/ui-data";
 import { formatNumber } from "@/lib/format";
 import type { Session } from "@/lib/session-token";
+import { unitLabel } from "@/lib/units";
 
 /** Turns an engine failure into action state, spelling out stock shortages per item. */
 async function failure(session: Session, r: Extract<EngineResult, { ok: false }>): Promise<ActionState> {
   if (!r.shortages?.length) return { ok: false, message: r.error };
-  const t = await getTranslations("entries");
+  const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   const names = await itemNames(tenantDb(session.clientId), locale);
   return {
     ok: false,
     message: r.error,
-    details: r.shortages.map((s) =>
-      t("shortage", {
-        item: names.get(s.itemId)?.name ?? s.itemId,
-        need: formatNumber(s.need, { numerals }),
-        available: formatNumber(s.available, { numerals }),
-      }),
-    ),
+    details: r.shortages.map((s) => {
+      const item = names.get(s.itemId);
+      const unit = item ? unitLabel(t, item.unit) : "";
+      const values = { item: item?.name ?? s.itemId, need: `${formatNumber(s.need, { numerals })} ${unit}`, available: `${formatNumber(s.available, { numerals })} ${unit}` };
+      return r.error === "entries.deleteShort" ? t("entries.shortageDelete", values) : t("entries.shortage", values);
+    }),
   };
 }
 
@@ -63,7 +63,7 @@ export async function deleteEntryAction(_prev: ActionState, fd: FormData): Promi
   const session = await requireUser();
   const mod = textOf(fd, "module");
   const r = await deleteEntry(session, idOf(fd));
-  if (!r.ok) return { ok: false, message: r.error };
+  if (!r.ok) return failure(session, r);
   revalidateRegisters(mod);
   redirect(`/registers/${mod}?done=deleted`);
 }
