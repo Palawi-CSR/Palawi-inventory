@@ -1,7 +1,6 @@
 import "server-only";
 import type { TenantDb } from "./tenant";
 import { localName, type AppLocale } from "./format";
-import { REGISTER_ONLY_ITEM_CODES } from "./modules";
 
 export type ItemOption = { id: string; name: string; unit: string; category: string; group: string | null; reorderLevel: number | null };
 
@@ -9,7 +8,7 @@ export type ItemOption = { id: string; name: string; unit: string; category: str
 export async function loadItemOptions(db: TenantDb, categories: readonly string[], locale: AppLocale): Promise<ItemOption[]> {
   if (!categories.length) return [];
   const items = await db.item.findMany({
-    where: { category: { in: [...categories] }, active: true, code: { notIn: [...REGISTER_ONLY_ITEM_CODES] } },
+    where: { category: { in: [...categories] }, active: true },
     orderBy: [{ category: "asc" }, { code: "asc" }],
   });
   return items.map((i) => ({

@@ -2,10 +2,12 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { audit } from "./audit";
 import { tenantDb, type TenantTx } from "./tenant";
-import { CATEGORIES, OTHER, toItemUnit } from "./modules";
+import { canConvert, CATEGORIES, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
+import { isWholeQty } from "./stock";
+import { isMilkName, milkItemId } from "./milk";
 import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
-import { isDepartment, receivedStatus, remaining, type Department } from "./transfer-rules";
+import { isDepartment, normalizeUnit, receivedStatus, remaining, type Department } from "./transfer-rules";
 import type { Session } from "./session-token";
 import { canReceiveFor } from "./roles";
 
@@ -125,6 +127,8 @@ export type ReceiveInput = {
   /** Akshay Bhandar: the stock item to take it in as, or OTHER for a new item named after the material. */
   itemId?: string | null;
   newItemCategory?: string | null;
+  /** When the stock item is kept in a unit the sent one cannot be turned into (kg sent, kept in nag): how much that is. */
+  stockQty?: number | null;
   today: string;
 };
 
@@ -135,27 +139,37 @@ export type ReceiveInput = {
  */
 export async function receive(session: Session, id: string, input: ReceiveInput): Promise<TransferResult> {
   const db = tenantDb(session.clientId);
-  const t = await db.transfer.findFirst({ where: { id } });
-  if (!t) return { ok: false, error: "transfers.notFound" };
+  const found = await db.transfer.findFirst({ where: { id } });
+  if (!found) return { ok: false, error: "transfers.notFound" };
+  // Transfers sent before units were tidied may still say "litre" or "Kg".
+  const t = { ...found, unit: normalizeUnit(found.unit) };
   if (!canReceiveFor(session.role, t.department)) return { ok: false, error: "common.denied" };
   if (t.status !== "TRANSFERRED") return { ok: false, error: "transfers.alreadyDone" };
   const received = round6(input.receivedQty);
   const status = receivedStatus(t.sentQty, received);
   if (!status) return { ok: false, error: received > t.sentQty ? "transfers.moreThanSent" : "transfers.qtyRequired" };
+  if (!isWholeQty(received, t.unit)) return { ok: false, error: "entries.wholeNumber" };
 
   // Akshay Bhandar keeps stock in this app: work out the item and the quantity in the item's unit.
-  let stock: { itemId: string | null; newItem: { category: string } | null; qty: number } | null = null;
+  let stock: { itemId: string | null; newItem: { category: string } | null; qty: number; milk: boolean } | null = null;
   if (t.department === "AKSHAY_BHANDAR") {
     if (!session.institutionId) return { ok: false, error: "home.noInstitution" };
-    if (input.itemId === OTHER) {
+    if (input.itemId === OTHER && t.unit === "l" && isMilkName(t.material)) {
+      // "New item" for milk: it is the milk item, not a second one.
+      stock = { itemId: await milkItemId(db, session.clientId), newItem: null, qty: received, milk: true };
+    } else if (input.itemId === OTHER) {
       const category = (CATEGORIES as readonly string[]).includes(input.newItemCategory ?? "") ? input.newItemCategory! : "OTHER";
-      stock = { itemId: null, newItem: { category }, qty: received };
+      stock = { itemId: null, newItem: { category }, qty: received, milk: false };
     } else {
       const item = input.itemId ? await db.item.findFirst({ where: { id: input.itemId, active: true } }) : null;
       if (!item) return { ok: false, error: "transfers.chooseItem" };
-      const qty = item.unit === t.unit ? received : toItemUnit(received, t.unit, item.unit);
-      if (item.unit !== t.unit && qty === received) return { ok: false, error: "transfers.unitMismatch" };
-      stock = { itemId: item.id, newItem: null, qty };
+      let qty: number;
+      if (canConvert(t.unit, item.unit)) qty = item.unit === t.unit ? received : toItemUnit(received, t.unit, item.unit);
+      else if (input.stockQty != null && Number.isFinite(input.stockQty) && input.stockQty > 0) qty = round6(input.stockQty);
+      // kg cannot be turned into nag by the app: the person counts it.
+      else return { ok: false, error: "transfers.stockQtyRequired" };
+      if (!isWholeQty(qty, item.unit)) return { ok: false, error: "entries.wholeNumber" };
+      stock = { itemId: item.id, newItem: null, qty, milk: item.code === MILK_ITEM_CODE };
     }
   }
 
@@ -187,14 +201,18 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
           itemId = item.id;
         }
         const date = dayToDate(input.today);
+        // Milk goes into the milk register (so the day's milk is in one place); everything else is a stock-in.
+        const register = stock.milk ? "milk" : "purchase";
         const entry = await tx.entry.create({
           data: {
             clientId: session.clientId,
             institutionId: session.institutionId!,
-            module: "purchase",
+            module: register,
             date,
-            fields: { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
-            lines: [{ itemId, inQty: stock.qty, kind: "donation", note: t.material }],
+            fields: stock.milk
+              ? { milkQty: stock.qty, gateRef: t.gateRef, transferId: t.id }
+              : { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
+            lines: stock.milk ? [] : [{ itemId, inQty: stock.qty, kind: "donation", note: t.material }],
             remarks: input.note,
             createdById: session.userId,
             createdByName: session.name,
@@ -210,7 +228,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
             qty: stock.qty,
             direction: "IN",
             type: "donation",
-            module: "purchase",
+            module: register,
             entryId: entry.id,
             status: "APPROVED",
           },

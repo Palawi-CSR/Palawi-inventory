@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ActionState } from "@/lib/validation";
+import { canConvert } from "@/lib/modules";
 import { allocateAction, receiveAction } from "@/app/(app)/transfers/actions";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/card";
@@ -69,6 +70,7 @@ export function AllocateForm({
 export function ReceiveForm({
   id,
   sentQty,
+  unit,
   unitLabel,
   items,
   suggestedItemId,
@@ -76,9 +78,11 @@ export function ReceiveForm({
 }: {
   id: string;
   sentQty: number;
+  /** Unit it was sent in (e.g. kg). */
+  unit: string;
   unitLabel: string;
-  /** Only for Akshay Bhandar: stock items to take it in as. */
-  items?: Option[];
+  /** Only for Akshay Bhandar: stock items to take it in as, with the unit each is kept in. */
+  items?: (Option & { unit: string; unitLabel: string })[];
   suggestedItemId?: string | null;
   categories?: Option[];
 }) {
@@ -86,6 +90,9 @@ export function ReceiveForm({
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<ActionState, FormData>(receiveAction, { ok: false });
   const [itemId, setItemId] = useState(suggestedItemId ?? "");
+  // Sent in kg but kept in nag (or similar): the app cannot convert, so the person says how much it is in stock.
+  const chosen = items?.find((i) => i.value === itemId);
+  const askStock = !!chosen && !canConvert(unit, chosen.unit);
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="id" value={id} />
@@ -123,6 +130,11 @@ export function ReceiveForm({
       <Field id={`rc-${id}-q`} label={`${t("transfers.receivedQty")} (${unitLabel})`} hint={t("transfers.receivedHint")}>
         <Input id={`rc-${id}-q`} name="receivedQty" type="number" inputMode="decimal" step="any" min="0" max={sentQty} defaultValue={sentQty} required />
       </Field>
+      {askStock && (
+        <Field id={`rc-${id}-s`} label={t("transfers.stockQty", { unit: chosen.unitLabel })} hint={t("transfers.stockQtyHint", { sent: unitLabel, kept: chosen.unitLabel })}>
+          <Input id={`rc-${id}-s`} name="stockQty" type="number" inputMode="decimal" step="any" min="0" required />
+        </Field>
+      )}
       <Field id={`rc-${id}-n`} label={t("transfers.note")}>
         <Input id={`rc-${id}-n`} name="note" maxLength={500} />
       </Field>

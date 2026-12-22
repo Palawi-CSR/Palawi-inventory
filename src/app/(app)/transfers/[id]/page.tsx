@@ -7,13 +7,15 @@ import { tenantDb } from "@/lib/tenant";
 import { formatDate, formatDateTime, formatNumber, localName, localText } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { unitLabel } from "@/lib/units";
-import { CATEGORIES, REGISTER_ONLY_ITEM_CODES } from "@/lib/modules";
+import { CATEGORIES } from "@/lib/modules";
 import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { ActionForm } from "@/components/action-form";
 import { TransferStatusBadge } from "@/components/transfer-badges";
 import { ReceiveForm } from "@/components/transfer-forms";
 import { rejectAction } from "../actions";
 import { canReceiveFor } from "@/lib/roles";
+import { isMilkName, milkItemId } from "@/lib/milk";
+import { normalizeUnit } from "@/lib/transfer-rules";
 
 export async function generateMetadata() {
   const t = await getTranslations("transfers");
@@ -37,21 +39,27 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const forStock = tr.department === "AKSHAY_BHANDAR";
 
   // Akshay Bhandar: the stock items it could go in as, with a guess (same name, or what this material became last time).
-  let items: { value: string; label: string }[] | undefined;
+  let items: { value: string; label: string; unit: string; unitLabel: string }[] | undefined;
   let suggested: string | null = null;
   if (open && forStock) {
+    // Milk from the gate goes into the milk stock item; make sure there is one to pick.
+    const milkId = isMilkName(tr.material) ? await milkItemId(db, session.clientId) : null;
     const [all, before] = await Promise.all([
-      db.item.findMany({ where: { active: true, code: { notIn: [...REGISTER_ONLY_ITEM_CODES] } }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
+      db.item.findMany({ where: { active: true }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
       db.transfer.findFirst({ where: { material: tr.material, itemId: { not: null } }, orderBy: { receivedAt: "desc" }, select: { itemId: true } }),
     ]);
-    items = all.map((i) => ({ value: i.id, label: `${localName(i, locale)} (${unitLabel(t, i.unit)})` }));
+    items = all.map((i) => ({ value: i.id, label: `${localName(i, locale)} (${unitLabel(t, i.unit)})`, unit: i.unit, unitLabel: unitLabel(t, i.unit) }));
     const name = tr.material.trim().toLowerCase();
     suggested =
+      milkId ??
       (before?.itemId && all.some((i) => i.id === before.itemId) ? before.itemId : null) ??
       all.find((i) => i.nameEn.trim().toLowerCase() === name || i.nameMr.trim().toLowerCase() === name)?.id ??
       null;
   }
-  const item = tr.itemId ? await db.item.findFirst({ where: { id: tr.itemId, deletedAt: undefined } }) : null;
+  const [item, stockEntry] = await Promise.all([
+    tr.itemId ? db.item.findFirst({ where: { id: tr.itemId, deletedAt: undefined } }) : null,
+    tr.entryId ? db.entry.findFirst({ where: { id: tr.entryId, deletedAt: undefined }, select: { module: true } }) : null,
+  ]);
   const short = tr.receivedQty != null && tr.receivedQty < tr.sentQty;
 
   const row = (label: string, value: React.ReactNode) => (
@@ -89,7 +97,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
           {tr.receiveNote && row(t("transfers.receiveNote"), localText(tr.receiveNote, locale))}
           {tr.rejectReason && row(t("transfers.rejectReason"), localText(tr.rejectReason, locale))}
           {item && row(t("transfers.stockItem"), localName(item, locale))}
-          {tr.entryId && row(t("transfers.stockEntry"), <Link href={`/registers/purchase/${tr.entryId}`} className="text-primary-700 underline-offset-2 hover:underline">{t("transfers.openEntry")}</Link>)}
+          {tr.entryId && row(t("transfers.stockEntry"), <Link href={`/registers/${stockEntry?.module ?? "purchase"}/${tr.entryId}`} className="text-primary-700 underline-offset-2 hover:underline">{t("transfers.openEntry")}</Link>)}
         </dl>
       </Card>
 
@@ -101,6 +109,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
             <ReceiveForm
               id={tr.id}
               sentQty={tr.sentQty}
+              unit={normalizeUnit(tr.unit)}
               unitLabel={unit}
               items={items}
               suggestedItemId={suggested}

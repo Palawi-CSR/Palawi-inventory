@@ -313,7 +313,7 @@
     "removeLine": "Remove line",
     "opening": "Opening",
     "balance": "Balance",
-    "available": "Available: {qty}",
+    "available": "In stock: {qty}",
     "createdBy": "Entered by",
     "approval": "Superintendent's approval",
     "approvedBy": "Approved by {name}, {date}",
@@ -354,9 +354,9 @@
     "lineRequired": "Add at least one item.",
     "duplicateItem": "The same item appears twice. Use one line.",
     "badItem": "That item does not belong in this register.",
-    "insufficient": "Not enough stock:",
+    "insufficient": "Not enough in stock:",
     "insufficientApproved": "Approved stock is not enough. You can approve with a reason:",
-    "shortage": "{item}: need {need}, available {available}",
+    "shortage": "{item}: you entered {need}, but only {available} is in stock",
     "notFound": "Entry not found.",
     "locked": "Only the person who made this entry can change it.",
     "notPending": "This entry is not pending.",
@@ -390,7 +390,12 @@
     "unitTyped": "Unit",
     "sourceOther": "From",
     "newItemNoStock": "A new item has no stock yet; record it in Stock in first.",
-    "details": "Details"
+    "details": "Details",
+    "wholeNumber": "Things counted in pieces (nag), packets or cylinders need a whole number, e.g. 5 or 12, not 2.5.",
+    "wholeHint": "Whole number",
+    "availableSameday": "{qty} is in stock. That is used first.",
+    "deleteShort": "This entry cannot be deleted: what it added to stock has already been used.",
+    "shortageDelete": "{item}: without this entry the stock would be {available}"
   },
   "stock": {
     "title": "Stock balances",
@@ -730,7 +735,10 @@
     "ordered": "Milk",
     "monthTotal": "Milk ordered this month",
     "daysOrdered": "Days with milk",
-    "perDay": "avg {qty} l/day"
+    "perDay": "avg {qty} l/day",
+    "fromGate": "from gate {ref}",
+    "inStock": "Milk in stock now",
+    "recordUse": "Record milk used"
   },
   "gas": {
     "title": "Gas cylinders",
@@ -915,7 +923,10 @@
     "chooseItem": "Choose the stock item.",
     "unitMismatch": "This item is kept in a different unit that cannot be converted. Choose another item or a new item.",
     "reasonRequired": "Give a reason.",
-    "tryAgain": "Someone else changed this at the same moment. Please try again."
+    "tryAgain": "Someone else changed this at the same moment. Please try again.",
+    "stockQtyRequired": "This came in a different unit. Count it and enter how much goes into stock.",
+    "stockQty": "Quantity for stock ({unit})",
+    "stockQtyHint": "It came in {sent}, stock is kept in {kept}. Count it and enter the number (e.g. how many pieces 5 kg of bananas are)."
   },
   "notifications": {
     "title": "Notifications",

@@ -27,7 +27,7 @@ export async function allocateAction(_prev: ActionState, fd: FormData): Promise<
 export async function receiveAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const session = await requireUser();
   const id = text(fd, "id");
-  const r = await receive(session, id, { receivedQty: num(fd, "receivedQty"), note: optText(fd, "note"), itemId: text(fd, "itemId") || null, newItemCategory: text(fd, "newItemCategory") || null, today: todayIST() });
+  const r = await receive(session, id, { receivedQty: num(fd, "receivedQty"), note: optText(fd, "note"), itemId: text(fd, "itemId") || null, newItemCategory: text(fd, "newItemCategory") || null, stockQty: text(fd, "stockQty") ? num(fd, "stockQty") : null, today: todayIST() });
   if (!r.ok) return { ok: false, message: r.error };
   refresh();
   redirect(`/transfers/${id}?done=received`);

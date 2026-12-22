@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeBalances, daysOfStock, findShortages, linesToMovements, stockStatus } from "./stock.ts";
-import { toItemUnit } from "./modules.ts";
+import { changeShortages, computeBalances, daysOfStock, findShortages, isWholeQty, linesToMovements, stockStatus } from "./stock.ts";
+import { canConvert, toItemUnit } from "./modules.ts";
 
 test("grain register only consumes: OUT consumption, never IN", () => {
   assert.deepEqual(linesToMovements("grain", [{ itemId: "rice", inQty: 25, outQty: 4.5 }]), [
@@ -87,4 +87,47 @@ test("quantities typed in g or ml are converted to the item's kg or litre", () =
   assert.equal(toItemUnit(500, "ml", "l"), 0.5);
   assert.equal(toItemUnit(3, "piece", "kg"), 3);
   assert.equal(toItemUnit(3, null, "kg"), 3);
+});
+
+test("vegetables/fruit use stock first (e.g. from the gate); only the rest counts as bought that day", () => {
+  const stock = (id: string) => ({ banana: 10, tomato: 0 })[id] ?? 0;
+  assert.deepEqual(linesToMovements("fruit", [{ itemId: "banana", outQty: 4, source: "purchased" }], stock), [
+    { itemId: "banana", qty: 4, direction: "OUT", type: "consumption" },
+  ]);
+  assert.deepEqual(linesToMovements("fruit", [{ itemId: "banana", outQty: 15, source: "donated" }], stock), [
+    { itemId: "banana", qty: 5, direction: "IN", type: "donation" },
+    { itemId: "banana", qty: 15, direction: "OUT", type: "consumption" },
+  ]);
+  assert.deepEqual(
+    linesToMovements("vegetables", [{ itemId: "tomato", outQty: 2 }], stock).map((m) => `${m.direction}:${m.qty}`),
+    ["IN:2", "OUT:2"],
+  );
+  // Negative stock never counts as "from stock".
+  assert.equal(linesToMovements("fruit", [{ itemId: "x", outQty: 3 }], () => -5)[0].qty, 3);
+});
+
+test("change check: new entries, edits and deletes may not take stock below zero", () => {
+  const out = (itemId: string, qty: number) => ({ itemId, qty, direction: "OUT" as const, type: "consumption" });
+  const inn = (itemId: string, qty: number) => ({ itemId, qty, direction: "IN" as const, type: "purchase" });
+  // New consumption of 6 with 5 in stock.
+  assert.deepEqual(changeShortages([], [out("rice", 6)], () => 5), [{ itemId: "rice", need: 6, available: 5 }]);
+  assert.deepEqual(changeShortages([], [out("rice", 5)], () => 5), []);
+  // Milk: 22 l ordered, 20 l already used; deleting the order would leave -20.
+  assert.deepEqual(changeShortages([inn("milk", 22)], [], () => -20), [{ itemId: "milk", need: 0, available: -20 }]);
+  // Lowering it to 20 l is fine, to 10 l is not.
+  assert.deepEqual(changeShortages([inn("milk", 22)], [inn("milk", 20)], () => -20), []);
+  assert.equal(changeShortages([inn("milk", 22)], [inn("milk", 10)], () => -20).length, 1);
+  // Adding stock to an item that is already below zero is always allowed (it is a correction).
+  assert.deepEqual(changeShortages([], [inn("dal", 1)], () => -3), []);
+});
+
+test("nag and dozen: whole numbers and conversion", () => {
+  assert.equal(isWholeQty(2.5, "piece"), false);
+  assert.equal(isWholeQty(3, "piece"), true);
+  assert.equal(isWholeQty(2.5, "kg"), true);
+  assert.equal(toItemUnit(2, "dozen", "piece"), 24);
+  assert.equal(toItemUnit(6, "piece", "dozen"), 0.5);
+  assert.equal(canConvert("dozen", "piece"), true);
+  assert.equal(canConvert("kg", "piece"), false);
+  assert.equal(canConvert("g", "kg"), true);
 });

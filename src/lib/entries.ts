@@ -2,8 +2,9 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { audit } from "./audit";
 import { tenantDb, type TenantDb, type TenantTx } from "./tenant";
-import { MODULES, toItemUnit, type ModuleKey } from "./modules";
-import { computeBalances, findShortages, linesToMovements, type Shortage } from "./stock";
+import { MODULES, toItemUnit, UNIT_ALTERNATIVES, type ModuleKey } from "./modules";
+import { changeShortages, computeBalances, isWholeQty, linesToMovements, type Movement, type Shortage } from "./stock";
+import { milkItemId } from "./milk";
 import type { EntryInput } from "./entry-form";
 import type { Session } from "./session-token";
 
@@ -67,12 +68,19 @@ async function prepareItems(db: TenantDb, module: ModuleKey, input: EntryInput):
       if (l.outQty != null) l.outQty = toItemUnit(l.outQty, l.enteredUnit, unit);
       if (l.rate != null) l.amount = Math.round(l.rate * (l.inQty ?? l.outQty ?? 0) * 100) / 100;
     }
+    // Things counted in nag (pieces), packets, cylinders ... are given out whole.
+    const typedIn = l.enteredUnit && unit && UNIT_ALTERNATIVES[unit]?.[l.enteredUnit] ? l.enteredUnit : unit;
+    const broken = (q: number | null) => q != null && unit && typedIn && (!isWholeQty(q, unit) || !isWholeQty(toItemUnit(q, unit, typedIn), typedIn));
+    if (broken(l.inQty) || broken(l.outQty)) {
+      return { error: "entries.wholeNumber" };
+    }
   }
   return { toAdd: [...toAdd.values()] };
 }
 
 /** Adds the "Other" items typed in an entry to the item list and puts their ids on the lines. */
 async function addNewItems(session: Session, tx: TenantTx, module: ModuleKey, input: EntryInput, toAdd: { key: string; name: string; unit: string }[]) {
+  const ids = new Map<string, string>();
   const cats = MODULES[module].categories;
   const category = cats.includes("OTHER" as never) ? "OTHER" : cats[0];
   for (const n of toAdd) {
@@ -81,34 +89,54 @@ async function addNewItems(session: Session, tx: TenantTx, module: ModuleKey, in
     });
     await audit(session, { action: "create", entity: "Item", entityId: item.id, newValue: { name: n.name, unit: n.unit, category, from: module } }, tx);
     for (const l of input.lines) if (l.itemId === n.key) l.itemId = item.id;
+    ids.set(n.key, item.id);
   }
+  return ids;
 }
 
 /** A new item has no stock, so it can only be added to stock, not taken out. */
 const newItemShort = (shortages: Shortage[]) => shortages.some((s) => s.itemId.startsWith(NEW_PREFIX));
 
-/** Stock that may be used when entering: approved + pending in − pending out of other entries. */
-async function entryShortages(db: TenantDb, institutionId: string, module: ModuleKey, input: EntryInput, excludeEntryId?: string) {
-  const movements = linesToMovements(module, input.lines);
-  if (!movements.some((m) => m.direction === "OUT")) return [];
-  const bal = await getBalances(db, institutionId, { itemIds: movements.map((m) => m.itemId), excludeEntryId });
-  return findShortages(movements, (id) => {
+/** Stock that may be used, per item, leaving out one entry: approved + pending in − pending out. */
+async function usableStock(db: TenantDb, institutionId: string, itemIds: string[], excludeEntryId?: string) {
+  const ids = [...new Set(itemIds)].filter((id) => !id.startsWith(NEW_PREFIX));
+  const bal = ids.length ? await getBalances(db, institutionId, { itemIds: ids, excludeEntryId }) : new Map();
+  return (id: string) => {
     const b = bal.get(id);
     return b ? b.approved + b.pendingIn - b.pendingOut : 0;
-  });
+  };
 }
 
-function movementRows(session: Session, institutionId: string, module: ModuleKey, entryId: string, input: EntryInput) {
-  return linesToMovements(module, input.lines).map((m) => ({
+/**
+ * The stock movements an entry makes. Milk ordered adds to the milk stock item; vegetables and fruit are given out
+ * from stock first (see linesToMovements); the other registers follow their line mode.
+ */
+async function entryMovements(session: Session, db: TenantDb, institutionId: string, module: ModuleKey, input: EntryInput, excludeEntryId?: string): Promise<Movement[]> {
+  if (module === "milk") {
+    const qty = Number(input.fields.milkQty ?? 0);
+    return qty > 0 ? [{ itemId: await milkItemId(db, session.clientId), qty, direction: "IN", type: "purchase" }] : [];
+  }
+  const stock = MODULES[module].lineMode === "sameday" ? await usableStock(db, institutionId, input.lines.map((l) => l.itemId), excludeEntryId) : undefined;
+  return linesToMovements(module, input.lines, stock);
+}
+
+/** Movements already saved for an entry (what editing or deleting it would undo). */
+async function savedMovements(db: TenantDb, entryId: string): Promise<Movement[]> {
+  const rows = await db.stockMovement.findMany({ where: { entryId }, select: { itemId: true, qty: true, direction: true, type: true } });
+  return rows.map((r) => ({ itemId: r.itemId, qty: r.qty, direction: r.direction, type: r.type }));
+}
+
+function movementRows(session: Session, institutionId: string, module: ModuleKey, entryId: string, date: string, movements: Movement[], newIds: Map<string, string>) {
+  return movements.map((m) => ({
     clientId: session.clientId,
     institutionId,
-    itemId: m.itemId,
+    itemId: newIds.get(m.itemId) ?? m.itemId,
     qty: m.qty,
     direction: m.direction,
     type: m.type,
     module,
     entryId,
-    date: dayToDate(input.date),
+    date: dayToDate(date),
     // No approval step: what the store records counts in stock straight away.
     status: "APPROVED" as const,
   }));
@@ -125,12 +153,13 @@ export async function createEntry(session: Session, module: ModuleKey, input: En
   const db = tenantDb(session.clientId);
   const prep = await prepareItems(db, module, input);
   if ("error" in prep) return { ok: false, error: prep.error };
-  const shortages = await entryShortages(db, institutionId, module, input);
+  const movements = await entryMovements(session, db, institutionId, module, input);
+  const shortages = changeShortages([], movements, await usableStock(db, institutionId, movements.map((m) => m.itemId)));
   if (newItemShort(shortages)) return { ok: false, error: "entries.newItemNoStock" };
   if (shortages.length) return { ok: false, error: "entries.insufficient", shortages };
 
   const entry = await db.$transaction(async (tx) => {
-    await addNewItems(session, tx, module, input, prep.toAdd);
+    const newIds = await addNewItems(session, tx, module, input, prep.toAdd);
     const e = await tx.entry.create({
       data: {
         clientId: session.clientId,
@@ -146,7 +175,7 @@ export async function createEntry(session: Session, module: ModuleKey, input: En
         status: "APPROVED",
       },
     });
-    const rows = movementRows(session, institutionId, module, e.id, input);
+    const rows = movementRows(session, institutionId, module, e.id, input.date, movements, newIds);
     if (rows.length) await tx.stockMovement.createMany({ data: rows });
     await audit(session, { action: "create", entity: "Entry", entityId: e.id, newValue: { module, ...input } }, tx);
     return e;
@@ -200,12 +229,13 @@ export async function updateEntry(session: Session, id: string, input: EntryInpu
   for (const f of MODULES[mod].header) if (f.adminOnly && session.role !== "ADMIN") input.fields[f.name] = prevFields[f.name] ?? null;
   const prep = await prepareItems(db, mod, input);
   if ("error" in prep) return { ok: false, error: prep.error };
-  const shortages = await entryShortages(db, before.institutionId, mod, input, id);
+  const [was, movements] = await Promise.all([savedMovements(db, id), entryMovements(session, db, before.institutionId, mod, input, id)]);
+  const shortages = changeShortages(was, movements, await usableStock(db, before.institutionId, [...was, ...movements].map((m) => m.itemId), id));
   if (newItemShort(shortages)) return { ok: false, error: "entries.newItemNoStock" };
   if (shortages.length) return { ok: false, error: "entries.insufficient", shortages };
 
   await db.$transaction(async (tx) => {
-    await addNewItems(session, tx, mod, input, prep.toAdd);
+    const newIds = await addNewItems(session, tx, mod, input, prep.toAdd);
     await tx.entry.update({
       where: { id },
       data: {
@@ -219,7 +249,7 @@ export async function updateEntry(session: Session, id: string, input: EntryInpu
       },
     });
     await tx.stockMovement.deleteMany({ where: { entryId: id } });
-    const rows = movementRows(session, before.institutionId, mod, id, input);
+    const rows = movementRows(session, before.institutionId, mod, id, input.date, movements, newIds);
     if (rows.length) await tx.stockMovement.createMany({ data: rows });
     await audit(
       session,
@@ -279,6 +309,10 @@ export async function deleteEntry(session: Session, id: string): Promise<EngineR
   const e = await db.entry.findFirst({ where: { id } });
   if (!e) return { ok: false, error: "entries.notFound" };
   if (!canEdit(session, e)) return { ok: false, error: "entries.locked" };
+  // Deleting stock that has already been used would leave less than nothing.
+  const was = await savedMovements(db, id);
+  const shortages = changeShortages(was, [], await usableStock(db, e.institutionId, was.map((m) => m.itemId), id));
+  if (shortages.length) return { ok: false, error: "entries.deleteShort", shortages };
   await db.$transaction(async (tx) => {
     await tx.entry.update({ where: { id }, data: { deletedAt: new Date() } });
     await tx.stockMovement.deleteMany({ where: { entryId: id } });
