@@ -5,6 +5,7 @@ import { tenantDb, type TenantTx } from "./tenant";
 import { canConvert, CATEGORIES, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
 import { isWholeQty } from "./stock";
 import { isMilkName, milkItemId } from "./milk";
+import { isRequestDepartment, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
 import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
 import { isDepartment, normalizeUnit, receivedStatus, remaining, type Department } from "./transfer-rules";
@@ -103,6 +104,7 @@ export async function allocate(
       });
       return t;
     });
+    if (await decidedInApp(session.clientId, department)) await postToApp(session.clientId, transfer.id);
     return { ok: true, id: transfer.id };
   } catch (e) {
     if (e instanceof TransferError) return { ok: false, error: e.message };
@@ -129,6 +131,7 @@ export type ReceiveInput = {
   newItemCategory?: string | null;
   /** When the stock item is kept in a unit the sent one cannot be turned into (kg sent, kept in nag): how much that is. */
   stockQty?: number | null;
+
   today: string;
 };
 
@@ -144,6 +147,8 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
   // Transfers sent before units were tidied may still say "litre" or "Kg".
   const t = { ...found, unit: normalizeUnit(found.unit) };
   if (!canReceiveFor(session.role, t.department)) return { ok: false, error: "common.denied" };
+  // SRP, MedTrack and the School approve in their own application.
+  if (await decidedInApp(session.clientId, t.department)) return { ok: false, error: "transfers.approveInApp" };
   if (t.status !== "TRANSFERRED") return { ok: false, error: "transfers.alreadyDone" };
   const received = round6(input.receivedQty);
   const status = receivedStatus(t.sentQty, received);
@@ -172,6 +177,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
       stock = { itemId: item.id, newItem: null, qty, milk: item.code === MILK_ITEM_CODE };
     }
   }
+
 
   try {
     await db.$transaction(async (tx) => {
@@ -233,8 +239,9 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
             status: "APPROVED",
           },
         });
-        await tx.transfer.update({ where: { id }, data: { itemId, entryId: entry.id } });
+          await tx.transfer.update({ where: { id }, data: { itemId, entryId: entry.id } });
       }
+
 
       await audit(session, { action: "update", entity: "Transfer", entityId: id, oldValue: { status: t.status }, newValue: { status, receivedQty: received, note: input.note } }, tx);
       const data = { material: t.material, qty: received, sent: t.sentQty, short: round6(t.sentQty - received), unit: t.unit, department: t.department, gateRef: t.gateRef };
@@ -243,11 +250,161 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
         await notify(tx, session.clientId, { type: "TRANSFER_SHORT", department: null, data, link: `/transfers/${id}`, dedupeKey: `transfer-short:${id}` });
       }
     });
+  } catch (e) {
+    if (e instanceof TransferError) return { ok: false, error: e.message };
+    if (isWriteConflict(e)) return { ok: false, error: "transfers.tryAgain" };
+    throw e;
+  }
+  return { ok: true, id };
+}
+
+/** SRP, MedTrack and the School decide on material sent to them in their own applications (Palawi's gate only). */
+export async function decidedInApp(clientId: string, department: string) {
+  return isRequestDepartment(department) && (await gateEnabled(clientId));
+}
+
+/**
+ * Puts a transfer's request into the department application's collection and records where. The transfer itself
+ * is already saved; if this fails the error is kept and the store can send it again.
+ */
+async function postToApp(clientId: string, id: string): Promise<boolean> {
+  const db = tenantDb(clientId);
+  const t = await db.transfer.findFirst({ where: { id } });
+  if (!t || !isRequestDepartment(t.department)) return false;
+  try {
+    const r = await postRequest({
+      id: t.id,
+      department: t.department,
+      material: t.material,
+      qty: t.sentQty,
+      unit: normalizeUnit(t.unit),
+      gateRef: t.gateRef,
+      gateDate: t.gateDate,
+      note: t.note,
+      sentByName: t.sentByName,
+      sentAt: t.sentAt,
+    });
+    await db.transfer.update({ where: { id }, data: { externalDb: r.db, externalCollection: r.collection, externalId: r.id, externalAt: new Date(), externalError: null } });
+    return true;
+  } catch (e) {
+    console.error("Posting the request to the department application failed", e);
+    await db.transfer.update({ where: { id }, data: { externalError: e instanceof Error ? e.message.slice(0, 300) : "failed" } });
+    return false;
+  }
+}
+
+/** The store sends a request again after posting it failed. */
+export async function resendRequest(session: Session, id: string): Promise<TransferResult> {
+  if (!canHandle(session)) return { ok: false, error: "common.denied" };
+  const db = tenantDb(session.clientId);
+  const t = await db.transfer.findFirst({ where: { id } });
+  if (!t) return { ok: false, error: "transfers.notFound" };
+  if (t.status !== "TRANSFERRED" || !(await decidedInApp(session.clientId, t.department))) return { ok: false, error: "transfers.alreadyDone" };
+  return (await postToApp(session.clientId, id)) ? { ok: true, id } : { ok: false, error: "transfers.postFailed" };
+}
+
+/**
+ * The store takes back a request the department has not decided on yet (sent by mistake). The quantity goes back
+ * to the gate line, as when a department refuses.
+ */
+export async function withdraw(session: Session, id: string, reason: string): Promise<TransferResult> {
+  if (!canHandle(session)) return { ok: false, error: "common.denied" };
+  if (!reason.trim()) return { ok: false, error: "transfers.reasonRequired" };
+  const db = tenantDb(session.clientId);
+  const t = await db.transfer.findFirst({ where: { id } });
+  if (!t) return { ok: false, error: "transfers.notFound" };
+  if (t.status !== "TRANSFERRED" || !isRequestDepartment(t.department)) return { ok: false, error: "transfers.alreadyDone" };
+  // First in the department's application, so it cannot be approved there at the same moment.
+  if (t.externalId && !(await withdrawRequest(t.department, t.id))) return { ok: false, error: "transfers.alreadyDecided" };
+  try {
+    await db.$transaction(async (tx) => {
+      const done = await tx.transfer.updateMany({
+        where: { id, status: "TRANSFERRED" },
+        data: { status: "REJECTED", rejectReason: reason.trim(), receivedById: session.userId, receivedByName: session.name, receivedAt: new Date() },
+      });
+      if (done.count !== 1) throw new TransferError("transfers.alreadyDone");
+      await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
+      await audit(session, { action: "reject", entity: "Transfer", entityId: id, oldValue: { status: t.status }, newValue: { status: "REJECTED", withdrawnByStore: true }, reason: reason.trim() }, tx);
+    });
     return { ok: true, id };
   } catch (e) {
     if (e instanceof TransferError) return { ok: false, error: e.message };
     if (isWriteConflict(e)) return { ok: false, error: "transfers.tryAgain" };
     throw e;
+  }
+}
+
+const APP_NAMES: Record<string, string> = { SRP: "SRP", MEDTRACK: "MedTrack", SCHOOL: "School" };
+
+/**
+ * Reads decisions made in the department applications and applies them here: approved (in full or in part) or
+ * rejected (the quantity goes back to the gate line). Called when pages load; at most every 20 seconds per client.
+ */
+const lastDecisionSync = new Map<string, number>();
+export async function syncDepartmentDecisions(clientId: string, opts: { transferId?: string } = {}) {
+  const now = Date.now();
+  // One transfer's page always checks; the general check runs at most every 20 seconds.
+  if (!opts.transferId && (lastDecisionSync.get(clientId) ?? 0) > now - 20_000) return;
+  if (!opts.transferId) lastDecisionSync.set(clientId, now);
+  if (!(await gateEnabled(clientId))) return;
+  const db = tenantDb(clientId);
+  try {
+    const waiting = await db.transfer.findMany({
+      where: { status: "TRANSFERRED", department: { in: [...REQUEST_DEPARTMENTS] }, externalId: { not: null }, ...(opts.transferId ? { id: opts.transferId } : {}) },
+    });
+    for (const dept of REQUEST_DEPARTMENTS) {
+      const mine = waiting.filter((t) => t.department === dept);
+      for (const d of await readDecisions(dept, mine.map((t) => t.id))) {
+        const t = mine.find((x) => x.id === d.transferId)!;
+        await applyDecision(clientId, t, d, APP_NAMES[dept]);
+      }
+    }
+  } catch (e) {
+    // A department database being unreachable must not break the page; try again on a later load.
+    if (!opts.transferId) lastDecisionSync.delete(clientId);
+    console.error("Department decision sync failed", e);
+  }
+}
+
+async function applyDecision(
+  clientId: string,
+  t: { id: string; gateLineId: string; sentQty: number; material: string; unit: string; department: string; gateRef: string | null; status: string },
+  d: { approved: boolean; approvedQty: number | null; decidedBy: string | null; decidedAt: Date | null; rejectReason: string | null },
+  app: string,
+) {
+  const db = tenantDb(clientId);
+  const by = `${d.decidedBy ?? app} (${app})`;
+  const at = d.decidedAt ?? new Date();
+  if (d.approved) {
+    const received = round6(d.approvedQty ?? t.sentQty);
+    const status = receivedStatus(t.sentQty, received);
+    if (!status) {
+      console.error(`Ignoring ${app} approval of transfer ${t.id}: quantity ${received} of ${t.sentQty}`);
+      return;
+    }
+    await db.$transaction(async (tx) => {
+      const done = await tx.transfer.updateMany({ where: { id: t.id, status: "TRANSFERRED" }, data: { status, receivedQty: received, receivedByName: by, receivedAt: at } });
+      if (done.count !== 1) return;
+      await audit(null, { clientId, action: "update", entity: "Transfer", entityId: t.id, oldValue: { status: t.status }, newValue: { status, receivedQty: received, approvedIn: app, by } }, tx);
+      const data = { material: t.material, qty: received, sent: t.sentQty, short: round6(t.sentQty - received), unit: t.unit, department: t.department, gateRef: t.gateRef };
+      await notify(tx, clientId, { type: "TRANSFER_RECEIVED", department: null, data, link: `/transfers/${t.id}`, dedupeKey: `transfer-received:${t.id}` });
+      if (status === "PARTIALLY_RECEIVED") await notify(tx, clientId, { type: "TRANSFER_SHORT", department: null, data, link: `/transfers/${t.id}`, dedupeKey: `transfer-short:${t.id}` });
+    });
+  } else {
+    const reason = d.rejectReason ?? "—";
+    await db.$transaction(async (tx) => {
+      const done = await tx.transfer.updateMany({ where: { id: t.id, status: "TRANSFERRED" }, data: { status: "REJECTED", rejectReason: reason, receivedByName: by, receivedAt: at } });
+      if (done.count !== 1) return;
+      await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
+      await audit(null, { clientId, action: "reject", entity: "Transfer", entityId: t.id, oldValue: { status: t.status }, newValue: { status: "REJECTED", rejectedIn: app, by }, reason }, tx);
+      await notify(tx, clientId, {
+        type: "TRANSFER_REJECTED",
+        department: null,
+        data: { material: t.material, qty: t.sentQty, unit: t.unit, department: t.department, gateRef: t.gateRef, reason },
+        link: `/transfers/${t.id}`,
+        dedupeKey: `transfer-rejected:${t.id}`,
+      });
+    });
   }
 }
 
@@ -258,6 +415,7 @@ export async function reject(session: Session, id: string, reason: string): Prom
   const t = await db.transfer.findFirst({ where: { id } });
   if (!t) return { ok: false, error: "transfers.notFound" };
   if (!canReceiveFor(session.role, t.department)) return { ok: false, error: "common.denied" };
+  if (await decidedInApp(session.clientId, t.department)) return { ok: false, error: "transfers.approveInApp" };
   try {
     await db.$transaction(async (tx) => {
       const done = await tx.transfer.updateMany({

@@ -12,7 +12,9 @@ import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { ActionForm } from "@/components/action-form";
 import { TransferStatusBadge } from "@/components/transfer-badges";
 import { ReceiveForm } from "@/components/transfer-forms";
-import { rejectAction } from "../actions";
+import { rejectAction, resendAction, withdrawAction } from "../actions";
+import { decidedInApp, syncDepartmentDecisions } from "@/lib/transfers";
+
 import { canReceiveFor } from "@/lib/roles";
 import { isMilkName, milkItemId } from "@/lib/milk";
 import { normalizeUnit } from "@/lib/transfer-rules";
@@ -27,6 +29,8 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const { id } = await params;
   const sp = await searchParams;
   const db = tenantDb(session.clientId);
+  // Decisions made in the SRP / MedTrack / School applications are picked up before showing the transfer.
+  await syncDepartmentDecisions(session.clientId, { transferId: id });
   const tr = await db.transfer.findFirst({ where: { id } });
   // The Akshay Bhandar user sees only what was sent to Akshay Bhandar.
   const bhandar = session.role === "BHANDAR_USER";
@@ -35,7 +39,12 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const { locale, numerals } = await getFormatPrefs();
   const unit = unitLabel(t, tr.unit);
   const num = (n: number) => formatNumber(n, { numerals });
-  const open = tr.status === "TRANSFERRED" && canReceiveFor(session.role, tr.department);
+  // SRP, MedTrack and the School approve in their own application; here the store only follows the request.
+  const inApp = await decidedInApp(session.clientId, tr.department);
+  const waitingInApp = inApp && tr.status === "TRANSFERRED";
+  const open = tr.status === "TRANSFERRED" && canReceiveFor(session.role, tr.department) && !inApp;
+  const isStore = session.role === "STORE_USER";
+  const appName = t(`departments.${tr.department}`);
   const forStock = tr.department === "AKSHAY_BHANDAR";
 
   // Akshay Bhandar: the stock items it could go in as, with a guess (same name, or what this material became last time).
@@ -83,6 +92,15 @@ export default async function TransferPage({ params, searchParams }: { params: P
       </PageHeader>
       {sp.done === "received" && <Notice>{t("transfers.receivedDone")}</Notice>}
       {sp.done === "rejected" && <Notice>{t("transfers.rejectedDone")}</Notice>}
+      {sp.done === "posted" && <Notice>{t("transfers.postedDone", { app: appName })}</Notice>}
+      {sp.done === "withdrawn" && <Notice>{t("transfers.withdrawnDone")}</Notice>}
+      {waitingInApp && !tr.externalId && (
+        <Notice tone="alert">
+          <p className="font-medium">{t("transfers.postFailedNotice", { app: appName })}</p>
+          {isStore && <ActionForm action={resendAction} hidden={{ id: tr.id }} label={t("transfers.resend", { app: appName })} />}
+        </Notice>
+      )}
+      {waitingInApp && tr.externalId && <Notice>{t("transfers.waitingInApp", { app: appName })}</Notice>}
       {short && <Notice tone="alert">{t("transfers.shortNotice", { qty: num(tr.sentQty - tr.receivedQty!), unit })}</Notice>}
 
       <Card>
@@ -97,6 +115,11 @@ export default async function TransferPage({ params, searchParams }: { params: P
           {tr.receiveNote && row(t("transfers.receiveNote"), localText(tr.receiveNote, locale))}
           {tr.rejectReason && row(t("transfers.rejectReason"), localText(tr.rejectReason, locale))}
           {item && row(t("transfers.stockItem"), localName(item, locale))}
+          {tr.externalId &&
+            row(
+              t("transfers.requestIn", { app: appName }),
+              `${tr.externalDb} › ${tr.externalCollection}${tr.externalAt ? `, ${formatDateTime(tr.externalAt, { numerals })}` : ""}`,
+            )}
           {tr.entryId && row(t("transfers.stockEntry"), <Link href={`/registers/${stockEntry?.module ?? "purchase"}/${tr.entryId}`} className="text-primary-700 underline-offset-2 hover:underline">{t("transfers.openEntry")}</Link>)}
         </dl>
       </Card>
@@ -114,6 +137,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
               items={items}
               suggestedItemId={suggested}
               categories={forStock ? CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })) : undefined}
+
             />
           </Card>
           <Card className="space-y-3">
@@ -122,6 +146,14 @@ export default async function TransferPage({ params, searchParams }: { params: P
             <ActionForm action={rejectAction} hidden={{ id: tr.id }} label={t("transfers.reject")} variant="danger" reason={{ name: "reason", label: t("transfers.rejectReason"), required: true }} />
           </Card>
         </div>
+      )}
+
+      {waitingInApp && isStore && (
+        <Card className="space-y-3">
+          <CardTitle>{t("transfers.withdrawTitle")}</CardTitle>
+          <p className="text-ink-muted">{t("transfers.withdrawIntro", { app: appName })}</p>
+          <ActionForm action={withdrawAction} hidden={{ id: tr.id }} label={t("transfers.withdraw")} variant="danger" reason={{ name: "reason", label: t("transfers.rejectReason"), required: true }} />
+        </Card>
       )}
     </div>
   );

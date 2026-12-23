@@ -490,6 +490,13 @@ model Transfer {
   /// Akshay Bhandar: the item the material was taken into stock as, and the stock-in entry.
   itemId         String?
   entryId        String?
+  /// SRP / MedTrack / School: the request put into that application's own database (approved or rejected there).
+  externalDb         String?
+  externalCollection String?
+  externalId         String?
+  externalAt         DateTime?
+  /// Why posting the request failed (it can be sent again).
+  externalError      String?
   sentById       String
   sentByName     String
   sentAt         DateTime  @default(now())
