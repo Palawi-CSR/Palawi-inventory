@@ -85,6 +85,7 @@ export function ReceiveForm({
   items?: (Option & { unit: string; unitLabel: string })[];
   suggestedItemId?: string | null;
   categories?: Option[];
+
 }) {
   const t = useTranslations();
   const errorText = useErrorText();

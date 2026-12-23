@@ -9,7 +9,7 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Nav, type NavItem } from "@/components/nav";
 import { Bell } from "lucide-react";
-import { bhandarWaitingWhere, notificationWhere, syncGateArrivals } from "@/lib/transfers";
+import { bhandarWaitingWhere, notificationWhere, syncDepartmentDecisions, syncGateArrivals } from "@/lib/transfers";
 import { TransferPopup } from "@/components/transfer-popup";
 import { gateEnabled } from "@/lib/gate-source";
 
@@ -21,7 +21,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const isBhandar = session.role === "BHANDAR_USER";
   const hasGate = await gateEnabled(session.clientId);
-  if (hasGate && !isBhandar) await syncGateArrivals(session.clientId);
+  if (hasGate && !isBhandar) {
+    await syncGateArrivals(session.clientId);
+    // Approvals and rejections made in the SRP / MedTrack / School applications.
+    await syncDepartmentDecisions(session.clientId);
+  }
   const [client, institution, unread, waiting] = await Promise.all([
     prisma.client.findUnique({ where: { id: session.clientId } }),
     session.institutionId ? db.institution.findFirst({ where: { id: session.institutionId } }) : null,

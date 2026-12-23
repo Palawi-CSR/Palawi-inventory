@@ -926,7 +926,19 @@
     "tryAgain": "Someone else changed this at the same moment. Please try again.",
     "stockQtyRequired": "This came in a different unit. Count it and enter how much goes into stock.",
     "stockQty": "Quantity for stock ({unit})",
-    "stockQtyHint": "It came in {sent}, stock is kept in {kept}. Count it and enter the number (e.g. how many pieces 5 kg of bananas are)."
+    "stockQtyHint": "It came in {sent}, stock is kept in {kept}. Count it and enter the number (e.g. how many pieces 5 kg of bananas are).",
+    "approveInApp": "This is approved in the department's own application, not here.",
+    "postFailed": "The request could not be put into the department's application. Try again in a minute.",
+    "alreadyDecided": "The department has already decided on this request in its application.",
+    "postedDone": "Request sent to {app}.",
+    "withdrawnDone": "Request taken back. The quantity can be sent again.",
+    "postFailedNotice": "Sent, but the request has not reached {app} yet.",
+    "resend": "Send to {app} again",
+    "waitingInApp": "Waiting for approval in {app}. When they approve or reject it there, it shows here by itself.",
+    "requestIn": "Request in {app}",
+    "withdrawTitle": "Take back the request",
+    "withdrawIntro": "Sent by mistake? Take it back before {app} approves it. The quantity goes back to Incoming.",
+    "withdraw": "Take back"
   },
   "notifications": {
     "title": "Notifications",
