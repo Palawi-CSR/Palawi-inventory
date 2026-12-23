@@ -5,7 +5,7 @@ import { tenantDb, type TenantTx } from "./tenant";
 import { canConvert, CATEGORIES, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
 import { isWholeQty } from "./stock";
 import { isMilkName, milkItemId } from "./milk";
-import { isRequestDepartment, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
+import { isRequestDepartment, medtrackProblem, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
 import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
 import { isDepartment, normalizeUnit, receivedStatus, remaining, type Department } from "./transfer-rules";
@@ -53,6 +53,9 @@ export async function allocate(
   if (!entry || !line) return { ok: false, error: "transfers.gateNotFound" };
   const qty = round6(input.qty);
   if (qty > line.qty + EPS) return { ok: false, error: "transfers.overAllocated" };
+  // MedTrack takes only whole counts in its own medical units (strips, bottles, nag...).
+  const medProblem = medtrackProblem(input.department, qty, line.unit);
+  if (medProblem) return { ok: false, error: medProblem };
   const db = tenantDb(session.clientId);
   const department = input.department as Department;
 
@@ -315,7 +318,7 @@ export async function withdraw(session: Session, id: string, reason: string): Pr
   if (!t) return { ok: false, error: "transfers.notFound" };
   if (t.status !== "TRANSFERRED" || !isRequestDepartment(t.department)) return { ok: false, error: "transfers.alreadyDone" };
   // First in the department's application, so it cannot be approved there at the same moment.
-  if (t.externalId && !(await withdrawRequest(t.department, t.id))) return { ok: false, error: "transfers.alreadyDecided" };
+  if (t.externalId && !(await withdrawRequest(t.department, t))) return { ok: false, error: "transfers.alreadyDecided" };
   try {
     await db.$transaction(async (tx) => {
       const done = await tx.transfer.updateMany({
@@ -354,7 +357,7 @@ export async function syncDepartmentDecisions(clientId: string, opts: { transfer
     });
     for (const dept of REQUEST_DEPARTMENTS) {
       const mine = waiting.filter((t) => t.department === dept);
-      for (const d of await readDecisions(dept, mine.map((t) => t.id))) {
+      for (const d of await readDecisions(dept, mine)) {
         const t = mine.find((x) => x.id === d.transferId)!;
         await applyDecision(clientId, t, d, APP_NAMES[dept]);
       }

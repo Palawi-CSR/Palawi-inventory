@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocationState, gateLines, gateMonthPattern, normalizeUnit, parseGateDate, receivedStatus, remaining } from "./transfer-rules.ts";
+import { allocationState, gateLines, gateMonthPattern, medtrackUnit, normalizeUnit, parseGateDate, receivedStatus, remaining } from "./transfer-rules.ts";
 
 test("reads Gate Register dates", () => {
   assert.equal(parseGateDate("22-Dec-26"), "2026-12-22");
@@ -48,4 +48,15 @@ test("gate units are turned into this app's unit codes", () => {
   assert.equal(normalizeUnit(""), "piece");
   assert.equal(normalizeUnit("जुडी"), "जुडी");
   assert.deepEqual(gateLines([{ material: "milk", quantity: 20, unit: "litre" }])[0].unit, "l");
+});
+test("maps units to MedTrack's list", () => {
+  assert.equal(medtrackUnit("Tablets"), "Tablets");
+  assert.equal(medtrackUnit("strip"), "Strips");
+  assert.equal(medtrackUnit("नग"), "Units");
+  assert.equal(medtrackUnit("nos"), "Units");
+  assert.equal(medtrackUnit("ml"), "Syrup (ml)");
+  assert.equal(medtrackUnit("बाटली"), "Bottles");
+  assert.equal(medtrackUnit("kg"), null);
+  assert.equal(medtrackUnit("litre"), null);
+  assert.equal(medtrackUnit("dozen"), null);
 });

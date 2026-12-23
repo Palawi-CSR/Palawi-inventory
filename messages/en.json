@@ -838,7 +838,7 @@
   "departments": {
     "AKSHAY_BHANDAR": "Akshay Bhandar",
     "SCHOOL": "School",
-    "MEDTRACK": "Sangivani Medical (MedTrack)",
+    "MEDTRACK": "Sanjivani Medical (MedTrack)",
     "SRP": "SRP"
   },
   "incoming": {
@@ -938,7 +938,9 @@
     "requestIn": "Request in {app}",
     "withdrawTitle": "Take back the request",
     "withdrawIntro": "Sent by mistake? Take it back before {app} approves it. The quantity goes back to Incoming.",
-    "withdraw": "Take back"
+    "withdraw": "Take back",
+    "medtrackUnit": "Sanjivani (MedTrack) takes only counted medical items: tablets, strips, bottles, tubes, nag (pieces)… This item is in a unit it cannot take (like kg or litre).",
+    "medtrackWhole": "Sanjivani (MedTrack) takes whole numbers only, like 1, 2, 10. Please write a whole number."
   },
   "notifications": {
     "title": "Notifications",

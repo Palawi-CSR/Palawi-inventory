@@ -54,6 +54,25 @@ export function normalizeUnit(unit: string | null | undefined): string {
   return UNIT_NAMES[u.toLowerCase().replace(/\.$/, "")] ?? u;
 }
 
+// MedTrack (Sanjivani) only takes counted medical units, from its own fixed list.
+const MEDTRACK_UNITS: Record<string, string> = {
+  tablet: "Tablets", tablets: "Tablets", tab: "Tablets", tabs: "Tablets", "गोळी": "Tablets", "गोळ्या": "Tablets",
+  capsule: "Capsules", capsules: "Capsules", cap: "Capsules", caps: "Capsules", "कॅप्सूल": "Capsules",
+  bottle: "Bottles", bottles: "Bottles", "बाटली": "Bottles", "बाटल्या": "Bottles",
+  strip: "Strips", strips: "Strips", "स्ट्रिप": "Strips", "पट्टी": "Strips",
+  ml: "Syrup (ml)", syrup: "Syrup (ml)", "सिरप": "Syrup (ml)",
+  injection: "Injections", injections: "Injections", inj: "Injections", "इंजेक्शन": "Injections",
+  sachet: "Sachets", sachets: "Sachets", "सॅशे": "Sachets",
+  tube: "Tubes", tubes: "Tubes", "ट्यूब": "Tubes",
+  drop: "Drops", drops: "Drops", "ड्रॉप्स": "Drops",
+  inhaler: "Inhalers", inhalers: "Inhalers",
+  piece: "Units", unit: "Units", units: "Units", packet: "Units", set: "Units", box: "Units", boxes: "Units",
+};
+/** The MedTrack unit for this app's (or the gate's) unit; null when MedTrack cannot take it (kg, litre, dozen…). */
+export function medtrackUnit(unit: string): string | null {
+  return MEDTRACK_UNITS[normalizeUnit(unit).toLowerCase().replace(/\.$/, "")] ?? null;
+}
+
 /** The usable material lines of a gate document's `donations` array (bad or empty rows are skipped, index kept). */
 export function gateLines(donations: unknown): GateLineInput[] {
   if (!Array.isArray(donations)) return [];
