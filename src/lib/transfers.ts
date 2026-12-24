@@ -8,7 +8,7 @@ import { isMilkName, milkItemId } from "./milk";
 import { isRequestDepartment, medtrackProblem, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
 import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
-import { isDepartment, normalizeUnit, receivedStatus, remaining, type Department } from "./transfer-rules";
+import { isDepartment, isRecordDepartment, normalizeUnit, otherDepartmentName, receivedStatus, remaining, type Department } from "./transfer-rules";
 import type { Session } from "./session-token";
 import { canReceiveFor } from "./roles";
 
@@ -42,11 +42,15 @@ export async function notify(
  */
 export async function allocate(
   session: Session,
-  input: { gateEntryId: string; lineIndex: number; department: string; qty: number; note: string | null },
+  input: { gateEntryId: string; lineIndex: number; department: string; departmentOther?: string | null; qty: number; note: string | null },
 ): Promise<TransferResult> {
   if (!canHandle(session)) return { ok: false, error: "common.denied" };
   if (!(await gateEnabled(session.clientId))) return { ok: false, error: "common.denied" };
   if (!isDepartment(input.department)) return { ok: false, error: "transfers.chooseDepartment" };
+  const departmentOther = otherDepartmentName(input.department, input.departmentOther);
+  if (input.department === "OTHER" && !departmentOther) return { ok: false, error: "transfers.otherNameRequired" };
+  // Departments without a login: the store hands it over and records it as received there and then.
+  const handedOver = isRecordDepartment(input.department);
   if (!Number.isFinite(input.qty) || input.qty <= 0) return { ok: false, error: "transfers.qtyRequired" };
   const entry = await gateEntry(input.gateEntryId);
   const line = entry?.lines.find((l) => l.index === input.lineIndex);
@@ -90,21 +94,24 @@ export async function allocate(
           material: line.material,
           unit: line.unit,
           department,
+          departmentOther,
           sentQty: qty,
-          status: "TRANSFERRED",
           note: input.note,
           sentById: session.userId,
           sentByName: session.name,
+          ...(handedOver ? handedOverData(session, qty) : { status: "TRANSFERRED" }),
         },
       });
-      await audit(session, { action: "create", entity: "Transfer", entityId: t.id, newValue: { gateRef: entry.ref, gateEntryId: entry.id, line: line.index, material: line.material, qty, unit: line.unit, department } }, tx);
-      await notify(tx, session.clientId, {
-        type: "TRANSFER_SENT",
-        department,
-        data: { material: line.material, qty, unit: line.unit, department, gateRef: entry.ref },
-        link: `/transfers/${t.id}`,
-        dedupeKey: `transfer-sent:${t.id}`,
-      });
+      await audit(session, { action: "create", entity: "Transfer", entityId: t.id, newValue: { gateRef: entry.ref, gateEntryId: entry.id, line: line.index, material: line.material, qty, unit: line.unit, department, departmentOther, handedOver } }, tx);
+      if (!handedOver) {
+        await notify(tx, session.clientId, {
+          type: "TRANSFER_SENT",
+          department,
+          data: { material: line.material, qty, unit: line.unit, department, gateRef: entry.ref },
+          link: `/transfers/${t.id}`,
+          dedupeKey: `transfer-sent:${t.id}`,
+        });
+      }
       return t;
     });
     if (await decidedInApp(session.clientId, department)) await postToApp(session.clientId, transfer.id);
@@ -116,7 +123,12 @@ export async function allocate(
   }
 }
 
-class TransferError extends Error {}
+export class TransferError extends Error {}
+
+/** A department without a login: received in full by the store user who handed it over. */
+export function handedOverData(session: Session, qty: number) {
+  return { status: "RECEIVED", receivedQty: qty, receivedById: session.userId, receivedByName: session.name, receivedAt: new Date(), receiveNote: null };
+}
 
 /** Once a transfer is dealt with, its "material sent" notification (and pop-up) is done for the person who did it. */
 async function markSentRead(tx: Pick<TenantTx, "notification">, transferId: string, userId: string) {
@@ -182,6 +194,10 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
   }
 
 
+  // Bought for Akshay Bhandar: it goes into stock as a purchase, at the bill's rate (per stock unit).
+  const bought = stock && t.purchaseId ? await db.purchase.findFirst({ where: { id: t.purchaseId, deletedAt: undefined } }) : null;
+  const boughtLine = bought && t.purchaseLine != null ? bought.lines[t.purchaseLine] : null;
+
   try {
     await db.$transaction(async (tx) => {
       const now = new Date();
@@ -212,6 +228,9 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
         const date = dayToDate(input.today);
         // Milk goes into the milk register (so the day's milk is in one place); everything else is a stock-in.
         const register = stock.milk ? "milk" : "purchase";
+        const kind = bought ? "purchase" : "donation";
+        // The rate per stock unit: what was paid for what is kept (it may have been counted in another unit).
+        const rate = boughtLine && stock.qty > 0 ? Math.round(((boughtLine.amount * received) / t.sentQty / stock.qty) * 100) / 100 : null;
         const entry = await tx.entry.create({
           data: {
             clientId: session.clientId,
@@ -219,9 +238,13 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
             module: register,
             date,
             fields: stock.milk
-              ? { milkQty: stock.qty, gateRef: t.gateRef, transferId: t.id }
-              : { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
-            lines: stock.milk ? [] : [{ itemId, inQty: stock.qty, kind: "donation", note: t.material }],
+              ? { milkQty: stock.qty, gateRef: t.gateRef, transferId: t.id, ...(bought ? { purchaseId: bought.id } : {}) }
+              : bought
+                ? { supplier: bought.supplier, billNo: bought.billNo, transferId: t.id, purchaseId: bought.id }
+                : { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
+            lines: stock.milk
+              ? []
+              : [{ itemId, inQty: stock.qty, kind, note: t.material, ...(rate != null ? { rate, amount: Math.round(rate * stock.qty * 100) / 100 } : {}) }],
             remarks: input.note,
             createdById: session.userId,
             createdByName: session.name,
@@ -236,7 +259,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
             date,
             qty: stock.qty,
             direction: "IN",
-            type: "donation",
+            type: kind,
             module: register,
             entryId: entry.id,
             status: "APPROVED",
@@ -270,7 +293,7 @@ export async function decidedInApp(clientId: string, department: string) {
  * Puts a transfer's request into the department application's collection and records where. The transfer itself
  * is already saved; if this fails the error is kept and the store can send it again.
  */
-async function postToApp(clientId: string, id: string): Promise<boolean> {
+export async function postToApp(clientId: string, id: string): Promise<boolean> {
   const db = tenantDb(clientId);
   const t = await db.transfer.findFirst({ where: { id } });
   if (!t || !isRequestDepartment(t.department)) return false;
@@ -326,7 +349,8 @@ export async function withdraw(session: Session, id: string, reason: string): Pr
         data: { status: "REJECTED", rejectReason: reason.trim(), receivedById: session.userId, receivedByName: session.name, receivedAt: new Date() },
       });
       if (done.count !== 1) throw new TransferError("transfers.alreadyDone");
-      await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
+      // A gate line gets the quantity back; a purchase has nothing to give back.
+      if (t.gateLineId) await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
       await audit(session, { action: "reject", entity: "Transfer", entityId: id, oldValue: { status: t.status }, newValue: { status: "REJECTED", withdrawnByStore: true }, reason: reason.trim() }, tx);
     });
     return { ok: true, id };
@@ -337,7 +361,7 @@ export async function withdraw(session: Session, id: string, reason: string): Pr
   }
 }
 
-const APP_NAMES: Record<string, string> = { SRP: "SRP", MEDTRACK: "MedTrack", SCHOOL: "School" };
+const APP_NAMES: Record<string, string> = { SRP: "Navneet", MEDTRACK: "Sanjivani (MedTrack)", SCHOOL: "Dnyanmandir" };
 
 /**
  * Reads decisions made in the department applications and applies them here: approved (in full or in part) or
@@ -371,7 +395,7 @@ export async function syncDepartmentDecisions(clientId: string, opts: { transfer
 
 async function applyDecision(
   clientId: string,
-  t: { id: string; gateLineId: string; sentQty: number; material: string; unit: string; department: string; gateRef: string | null; status: string },
+  t: { id: string; gateLineId: string | null; sentQty: number; material: string; unit: string; department: string; gateRef: string | null; status: string },
   d: { approved: boolean; approvedQty: number | null; decidedBy: string | null; decidedAt: Date | null; rejectReason: string | null },
   app: string,
 ) {
@@ -398,7 +422,8 @@ async function applyDecision(
     await db.$transaction(async (tx) => {
       const done = await tx.transfer.updateMany({ where: { id: t.id, status: "TRANSFERRED" }, data: { status: "REJECTED", rejectReason: reason, receivedByName: by, receivedAt: at } });
       if (done.count !== 1) return;
-      await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
+      // A gate line gets the quantity back; a purchase has nothing to give back.
+      if (t.gateLineId) await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
       await audit(null, { clientId, action: "reject", entity: "Transfer", entityId: t.id, oldValue: { status: t.status }, newValue: { status: "REJECTED", rejectedIn: app, by }, reason }, tx);
       await notify(tx, clientId, {
         type: "TRANSFER_REJECTED",
@@ -427,7 +452,8 @@ export async function reject(session: Session, id: string, reason: string): Prom
       });
       if (done.count !== 1) throw new TransferError("transfers.alreadyDone");
       await markSentRead(tx, id, session.userId);
-      await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
+      // A gate line gets the quantity back; a purchase has nothing to give back.
+      if (t.gateLineId) await tx.gateLine.update({ where: { id: t.gateLineId }, data: { allocatedQty: { decrement: t.sentQty } } });
       await audit(session, { action: "reject", entity: "Transfer", entityId: id, oldValue: { status: t.status }, newValue: { status: "REJECTED" }, reason: reason.trim() }, tx);
       await notify(tx, session.clientId, {
         type: "TRANSFER_REJECTED",
@@ -457,7 +483,7 @@ export async function allocations(clientId: string, gateEntryIds: string[]) {
   const byLine = new Map(lines.map((l) => [l.id, `${l.gateEntryId}:${l.lineIndex}`]));
   for (const l of lines) map.set(`${l.gateEntryId}:${l.lineIndex}`, { allocated: l.allocatedQty, departments: new Set() });
   for (const t of transfers) {
-    const k = byLine.get(t.gateLineId);
+    const k = t.gateLineId ? byLine.get(t.gateLineId) : undefined;
     if (k) map.get(k)!.departments.add(t.department);
   }
   return map;

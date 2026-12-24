@@ -1,8 +1,32 @@
 // Pure rules for incoming gate stock and department transfers. No imports, so they can be unit tested directly.
 
-export const DEPARTMENTS = ["AKSHAY_BHANDAR", "SCHOOL", "MEDTRACK", "SRP"] as const;
+// Codes are kept as first saved, so old transfers and the department applications keep working: SCHOOL is shown as
+// Dnyanmandir (ज्ञानमंदिर) and SRP as Navneet (नवनीत).
+export const DEPARTMENTS = [
+  "AKSHAY_BHANDAR",
+  "SCHOOL",
+  "MEDTRACK",
+  "SRP",
+  "STOCK_ROOM",
+  "SWAGAT_KAKSHA",
+  "PHP_OFFICE",
+  "OTHER",
+] as const;
 export type Department = (typeof DEPARTMENTS)[number];
 export const isDepartment = (v: unknown): v is Department => typeof v === "string" && (DEPARTMENTS as readonly string[]).includes(v);
+
+/**
+ * Departments without a login of their own: what is sent or bought for them is recorded in this app only, as
+ * received on the spot by the store user (nobody else can confirm it).
+ */
+export const RECORD_DEPARTMENTS = ["STOCK_ROOM", "SWAGAT_KAKSHA", "PHP_OFFICE", "OTHER"] as const;
+export const isRecordDepartment = (d: string) => (RECORD_DEPARTMENTS as readonly string[]).includes(d);
+/** "Other" needs the department's name typed in. Returns the cleaned name, or null when it is missing or not needed. */
+export function otherDepartmentName(department: string, typed: string | null | undefined): string | null {
+  if (department !== "OTHER") return null;
+  const s = String(typed ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  return s || null;
+}
 
 export const TRANSFER_STATUSES = ["PENDING", "TRANSFERRED", "RECEIVED", "PARTIALLY_RECEIVED", "REJECTED", "FAILED"] as const;
 export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
@@ -90,6 +114,39 @@ export function gateLines(donations: unknown): GateLineInput[] {
 }
 
 const EPS = 1e-9;
+
+// Report periods: a month, six months or a year, counted from the chosen first month.
+export const REPORT_PERIODS = { month: 1, half: 6, year: 12 } as const;
+export type ReportPeriod = keyof typeof REPORT_PERIODS;
+export const isReportPeriod = (v: unknown): v is ReportPeriod => typeof v === "string" && v in REPORT_PERIODS;
+/** The YYYY-MM months of a period starting at `first` (e.g. 2026-04 + year = 2026-04 … 2027-03). */
+export function periodMonths(first: string, period: ReportPeriod): string[] {
+  const [y, m] = first.split("-").map(Number);
+  return Array.from({ length: REPORT_PERIODS[period] }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 + i, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
+}
+/** Default first month: this month; for six months April or October; for a year April (the financial year). */
+export function defaultFirstMonth(period: ReportPeriod, today: string): string {
+  const [y, m] = today.split("-").map(Number);
+  if (period === "month") return `${y}-${String(m).padStart(2, "0")}`;
+  if (period === "half") return m >= 10 ? `${y}-10` : m >= 4 ? `${y}-04` : `${y - 1}-10`;
+  return m >= 4 ? `${y}-04` : `${y - 1}-04`;
+}
+
+export type PurchaseLineInput = { material: string; qty: number; unit: string; rate: number };
+/** Problems with one purchase line (translation keys), or null when it is fine. Amount = qty × rate, in rupees. */
+export function purchaseLineProblem(l: PurchaseLineInput, wholeUnits: ReadonlySet<string>): string | null {
+  if (!l.material.trim()) return "purchases.materialRequired";
+  if (!Number.isFinite(l.qty) || l.qty <= 0) return "transfers.qtyRequired";
+  if (wholeUnits.has(l.unit) && Math.abs(l.qty - Math.round(l.qty)) > EPS) return "entries.wholeNumber";
+  if (!Number.isFinite(l.rate) || l.rate <= 0) return "purchases.rateRequired";
+  if (l.qty * l.rate > 1e9) return "purchases.tooLarge";
+  return null;
+}
+export const lineAmount = (qty: number, rate: number) => Math.round(qty * rate * 100) / 100;
+
 export type AllocationState = "NONE" | "PARTIAL" | "FULL";
 export function allocationState(qty: number, allocated: number): AllocationState {
   if (allocated <= EPS) return "NONE";

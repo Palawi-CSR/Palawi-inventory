@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { todayIST } from "@/lib/entry-form";
 import { allocate, receive, reject, resendRequest, withdraw } from "@/lib/transfers";
 import type { ActionState } from "@/lib/validation";
+import { isRecordDepartment } from "@/lib/transfer-rules";
 
 const text = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const num = (fd: FormData, k: string) => (text(fd, k) === "" ? NaN : Number(text(fd, k)));
@@ -18,10 +19,10 @@ function refresh() {
 export async function allocateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const session = await requireUser();
   const gateEntryId = text(fd, "gateEntryId");
-  const r = await allocate(session, { gateEntryId, lineIndex: Number(text(fd, "lineIndex")), department: text(fd, "department"), qty: num(fd, "qty"), note: optText(fd, "note") });
+  const r = await allocate(session, { gateEntryId, lineIndex: Number(text(fd, "lineIndex")), department: text(fd, "department"), departmentOther: optText(fd, "departmentOther", 80), qty: num(fd, "qty"), note: optText(fd, "note") });
   if (!r.ok) return { ok: false, message: r.error };
   refresh();
-  redirect(`/incoming/${gateEntryId}?done=sent`);
+  redirect(`/incoming/${gateEntryId}?done=${isRecordDepartment(text(fd, "department")) ? "handed" : "sent"}`);
 }
 
 export async function receiveAction(_prev: ActionState, fd: FormData): Promise<ActionState> {

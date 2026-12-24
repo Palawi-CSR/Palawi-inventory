@@ -63,6 +63,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { href: "/transfers", label: t("transfers.title"), icon: "truck", group: inventory },
         ] as NavItem[])
       : []),
+    { href: "/purchases", label: t("purchases.title"), icon: "cart", group: inventory },
+    { href: "/reports", label: t("reports.title"), icon: "report", group: inventory },
     // Akshay Bhandar (the kitchen store): everything about food.
     { href: "/registers/grain", label: t("modules.grain"), icon: "wheat", group: bhandar },
     { href: "/registers/meals", label: t("modules.meals"), icon: "meal", group: bhandar },

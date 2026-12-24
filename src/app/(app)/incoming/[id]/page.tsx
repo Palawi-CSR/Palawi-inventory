@@ -14,6 +14,7 @@ import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { AllocationBadge, TransferStatusBadge } from "@/components/transfer-badges";
 import { AllocateForm } from "@/components/transfer-forms";
+import { departmentLabel } from "@/lib/department-label";
 
 export async function generateMetadata() {
   const t = await getTranslations("incoming");
@@ -47,6 +48,7 @@ export default async function IncomingEntryPage({ params, searchParams }: { para
       </Link>
       <PageHeader title={`${t("incoming.entryTitle")} ${entry.ref ?? ""}`.trim()} intro={t("incoming.entryIntro")} />
       {sp.done === "sent" && <Notice>{t("transfers.sent")}</Notice>}
+      {sp.done === "handed" && <Notice>{t("transfers.handedOver")}</Notice>}
 
       <Card>
         <dl className="grid gap-3 sm:grid-cols-2">
@@ -102,7 +104,7 @@ export default async function IncomingEntryPage({ params, searchParams }: { para
                       <Link key="d" href={`/transfers/${tr.id}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
                         {formatDate(tr.sentAt, { numerals })}
                       </Link>,
-                      t(`departments.${tr.department}`),
+                      departmentLabel(t, tr.department, tr.departmentOther),
                       `${num(tr.sentQty)} ${unit}`,
                       tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—",
                       <TransferStatusBadge key="s" status={tr.status} />,

@@ -467,19 +467,27 @@ model GateLine {
   @@map("gate_lines")
 }
 
-/// Material sent from the incoming gate stock to a department, and what the department received.
+/// Material sent to a department, and what the department received: a gate donation line, or a purchase line
+/// (bought for that department).
 model Transfer {
   id             String    @id @default(cuid()) @map("_id")
   clientId       String
   institutionId  String?
-  gateLineId     String
-  gateEntryId    String
+  /// Gate donation: the gate line and entry. Not set for a purchase.
+  gateLineId     String?
+  gateEntryId    String?
   gateRef        String?
+  /// Day of the gate entry, or of the purchase.
   gateDate       DateTime
+  /// Purchase: the purchase and its line number.
+  purchaseId     String?
+  purchaseLine   Int?
   material       String
   unit           String
-  /// AKSHAY_BHANDAR | SCHOOL | MEDTRACK | SRP
+  /// AKSHAY_BHANDAR | SCHOOL (Dnyanmandir) | MEDTRACK (Sanjivani) | SRP (Navneet) | STOCK_ROOM | SWAGAT_KAKSHA | PHP_OFFICE | OTHER
   department     String
+  /// The department's name when it is OTHER.
+  departmentOther String?
   sentQty        Float
   receivedQty    Float?
   /// PENDING | TRANSFERRED | RECEIVED | PARTIALLY_RECEIVED | REJECTED | FAILED
@@ -509,7 +517,50 @@ model Transfer {
   @@index([clientId, department, status])
   @@index([clientId, gateDate])
   @@index([gateLineId])
+  @@index([purchaseId])
   @@map("transfers")
+}
+
+/// One line of a purchase.
+type PurchaseLine {
+  material String
+  qty      Float
+  /// g | kg | ml | l | piece | packet | set | dozen | bag | cylinder
+  unit     String
+  /// Rupees per unit.
+  rate     Float
+  /// qty × rate, in rupees.
+  amount   Float
+}
+
+/// Material bought for a department (the gate register holds what visitors donate). Each line is sent to the
+/// department as a transfer: Akshay Bhandar takes it into stock, Navneet / Sanjivani / Dnyanmandir get a request in
+/// their application, and departments without a login have it recorded here as received.
+model Purchase {
+  id              String         @id @default(cuid()) @map("_id")
+  clientId        String
+  institutionId   String?
+  /// Day of the purchase (bill date), 00:00 UTC.
+  date            DateTime
+  department      String
+  departmentOther String?
+  supplier        String
+  billNo          String?
+  lines           PurchaseLine[]
+  /// Sum of the line amounts, in rupees.
+  total           Float
+  remarks         String?
+  createdById     String
+  createdByName   String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
+  deletedByName   String?
+  deleteReason    String?
+
+  @@index([clientId, date])
+  @@index([clientId, department, date])
+  @@map("purchases")
 }
 
 /// Something people should know about: a gate arrival, a transfer sent, received, rejected or short.
