@@ -99,14 +99,14 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
       const itemId = isNew ? "" : s(l.itemId);
       const newItemName = isNew ? s(l.newItemName).slice(0, 100) : "";
       const newItemUnit = isNew ? s(l.newItemUnit) === OTHER ? s(l.newItemUnitOther).slice(0, 20) : s(l.newItemUnit) : "";
-      const inQ = num(l.inQty), outQ = num(l.outQty), qty = num(l.qty), rate = num(l.rate);
+      const inQ = num(l.inQty), outQ = num(l.outQty), qty = num(l.qty), amount = num(l.amount);
       const empty = !itemId && !isNew && inQ === null && outQ === null && qty === null;
       if (empty) continue;
       if (!itemId && !isNew) errors[`${p}.itemId`] = "required";
       if (isNew && !newItemName) errors[`${p}.newItemName`] = "required";
       if (isNew && !newItemUnit) errors[`${p}.newItemUnit`] = "required";
       else if (isNew && !(UNITS as readonly string[]).includes(newItemUnit) && s(l.newItemUnit) !== OTHER) errors[`${p}.newItemUnit`] = "invalid";
-      for (const [k, v] of [["inQty", inQ], ["outQty", outQ], ["qty", qty], ["rate", rate]] as const) {
+      for (const [k, v] of [["inQty", inQ], ["outQty", outQ], ["qty", qty], ["amount", amount]] as const) {
         if (v === "bad" || (typeof v === "number" && v < 0)) errors[`${p}.${k}`] = "invalid";
       }
       const kind = s(l.kind) || null;
@@ -135,7 +135,10 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
       if (!(inQty && inQty > 0) && !(outQty && outQty > 0) && !Object.keys(errors).some((k) => k.startsWith(`${p}.`))) {
         errors[`${p}.qty`] = "entries.qtyRequired";
       }
-      const r = typeof rate === "number" ? rate : null;
+      // The total price paid for the line is typed; the rate per unit is worked out from it.
+      const paid = typeof amount === "number" && amount > 0 ? Math.round(amount * 100) / 100 : null;
+      const lineQty = inQty ?? outQty ?? 0;
+      const r = paid !== null && lineQty > 0 ? Math.round((paid / lineQty) * 100) / 100 : null;
       lines.push({
         itemId,
         inQty,
@@ -144,7 +147,7 @@ export function parseEntry(module: ModuleKey, raw: Record<string, unknown>, role
         source: cfg.lineExtras.includes("source") ? source ?? "purchased" : null,
         donorName: s(l.donorName) || null,
         rate: r,
-        amount: r !== null && (inQty ?? outQty) ? Math.round(r * (inQty ?? outQty ?? 0) * 100) / 100 : null,
+        amount: r !== null ? paid : null,
         expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(s(l.expiryDate)) ? s(l.expiryDate) : null,
         acknowledged: cfg.lineExtras.includes("acknowledged") ? l.acknowledged === "on" || l.acknowledged === "true" : null,
         note: s(l.note).slice(0, 500) || null,

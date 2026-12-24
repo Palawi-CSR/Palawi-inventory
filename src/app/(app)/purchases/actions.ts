@@ -15,12 +15,12 @@ export async function createPurchaseAction(_prev: ActionState, fd: FormData): Pr
   const materials = fd.getAll("material").map(String);
   const qtys = fd.getAll("qty").map(String);
   const units = fd.getAll("unit").map(String);
-  const rates = fd.getAll("rate").map(String);
+  const amounts = fd.getAll("amount").map(String);
   // Rows left completely empty are not lines.
   const lines = materials
-    .map((m, i) => ({ material: m.trim(), qty: (qtys[i] ?? "").trim(), unit: (units[i] ?? "").trim(), rate: (rates[i] ?? "").trim() }))
-    .filter((l) => l.material || l.qty || l.rate)
-    .map((l) => ({ material: l.material, qty: num(l.qty), unit: l.unit, rate: num(l.rate) }));
+    .map((m, i) => ({ material: m.trim(), qty: (qtys[i] ?? "").trim(), unit: (units[i] ?? "").trim(), amount: (amounts[i] ?? "").trim() }))
+    .filter((l) => l.material || l.qty || l.amount)
+    .map((l) => ({ material: l.material, qty: num(l.qty), unit: l.unit, amount: num(l.amount) }));
   const values: Record<string, string> = {};
   for (const k of ["date", "boughtBy", "remarks"]) values[k] = text(fd, k);
   const r = await createPurchase(session, {

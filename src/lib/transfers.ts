@@ -238,8 +238,10 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
         // Milk goes into the milk register (so the day's milk is in one place); everything else is a stock-in.
         const register = stock.milk ? "milk" : "purchase";
         const kind = bought ? "purchase" : "donation";
-        // The rate per stock unit: what was paid for what is kept (it may have been counted in another unit).
-        const rate = boughtLine && stock.qty > 0 ? Math.round(((boughtLine.rate * received) / stock.qty) * 100) / 100 : null;
+        // What was paid for the part taken in (its share of the line's total price), and the rate per stock unit
+        // (it may have been counted in another unit).
+        const paid = boughtLine && boughtLine.qty > 0 ? Math.round(((boughtLine.amount * received) / boughtLine.qty) * 100) / 100 : null;
+        const rate = paid != null && stock.qty > 0 ? Math.round((paid / stock.qty) * 100) / 100 : null;
         const entry = await tx.entry.create({
           data: {
             clientId: session.clientId,
@@ -253,7 +255,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
                 : { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
             lines: stock.milk
               ? []
-              : [{ itemId, inQty: stock.qty, kind, note: t.material, ...(rate != null ? { rate, amount: Math.round(rate * stock.qty * 100) / 100 } : {}) }],
+              : [{ itemId, inQty: stock.qty, kind, note: t.material, ...(rate != null ? { rate, amount: paid } : {}) }],
             remarks: input.note,
             createdById: session.userId,
             createdByName: session.name,

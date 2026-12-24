@@ -395,7 +395,8 @@
     "wholeHint": "Whole number",
     "availableSameday": "{qty} is in stock. That is used first.",
     "deleteShort": "This entry cannot be deleted: what it added to stock has already been used.",
-    "shortageDelete": "{item}: without this entry the stock would be {available}"
+    "shortageDelete": "{item}: without this entry the stock would be {available}",
+    "totalPrice": "Total price (₹)"
   },
   "stock": {
     "title": "Stock balances",
@@ -992,7 +993,7 @@
     "detailTitle": "Purchase",
     "date": "Date of purchase",
     "lines": "Things bought",
-    "linesHint": "One line for each thing. The amount is worked out from quantity × rate.",
+    "linesHint": "One line for each thing. Write the total price paid for it; the price per unit is worked out.",
     "material": "Thing bought",
     "qty": "Quantity",
     "unit": "Unit",
@@ -1013,8 +1014,7 @@
     "delete": "Delete purchase",
     "deletedNotice": "Deleted by {by} on {on}. Reason: {reason}",
     "materialRequired": "Write what was bought on every line.",
-    "rateRequired": "Write the rate (₹ per unit) on every line, more than 0.",
-    "tooLarge": "This amount is too large. Check the quantity and rate.",
+    "tooLarge": "This price is too large. Check it.",
     "unitRequired": "Choose a unit on every line.",
     "noLines": "Add at least one thing bought.",
     "tooManyLines": "At most 50 lines in one purchase. Save the rest as another purchase.",
@@ -1024,8 +1024,11 @@
     "detailIntro": "Send each thing to a department, all at once or in parts.",
     "boughtBy": "Bought by",
     "boughtByHint": "Name of the person who did the buying.",
-    "lineSummary": "Bought {qty} {unit} at {rate} = {amount}",
-    "alreadySent": "Something from this purchase has already been sent to a department, so it cannot be deleted."
+    "lineSummary": "Bought {qty} {unit} for {amount} ({rate} each)",
+    "alreadySent": "Something from this purchase has already been sent to a department, so it cannot be deleted.",
+    "totalPrice": "Total price (₹)",
+    "perUnit": "{rate} per {unit}",
+    "amountRequired": "Write the total price (₹) on every line, more than 0."
   },
   "reports": {
     "title": "Reports",

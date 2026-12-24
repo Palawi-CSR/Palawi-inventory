@@ -28,7 +28,7 @@ export default async function NewEntryPage({ params, searchParams }: { params: P
           childCount: "",
           fields: {},
           remarks: "",
-          lines: [{ itemId: item, inQty: "", outQty: "", qty: "", kind: MODULES[module].kinds?.[0] ?? "", source: "purchased", donorName: "", rate: "", expiryDate: "", acknowledged: true, note: "" }],
+          lines: [{ itemId: item, inQty: "", outQty: "", qty: "", kind: MODULES[module].kinds?.[0] ?? "", source: "purchased", donorName: "", amount: "", expiryDate: "", acknowledged: true, note: "" }],
         }
       : undefined;
 

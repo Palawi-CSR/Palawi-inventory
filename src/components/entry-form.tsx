@@ -22,7 +22,8 @@ export type LineValue = {
   kind: string;
   source: string;
   donorName: string;
-  rate: string;
+  /** Total price paid for a purchase line (₹); the rate per unit is worked out from it. */
+  amount: string;
   expiryDate: string;
   acknowledged: boolean;
   note: string;
@@ -48,7 +49,7 @@ const emptyLine = (kind = ""): LineValue => ({
   kind,
   source: "purchased",
   donorName: "",
-  rate: "",
+  amount: "",
   expiryDate: "",
   acknowledged: true,
   note: "",
@@ -267,7 +268,7 @@ export function EntryForm({
                   </Field>
                 )}
                 {cfg.lineExtras.includes("rate") && l.kind === "purchase" && (
-                  <QtyInput id={`${p}.rate`} label={t("entries.rate")} value={l.rate} onChange={(v) => setLine(idx, { rate: v })} error={err(`${p}.rate`)} />
+                  <QtyInput id={`${p}.amount`} label={t("entries.totalPrice")} value={l.amount} onChange={(v) => setLine(idx, { amount: v })} error={err(`${p}.amount`)} />
                 )}
                 {cfg.lineExtras.includes("expiryDate") && l.kind !== "opening" && (
                   <Field id={`${p}.expiryDate`} label={`${t("entries.expiryDate")} (${t("common.optional")})`} className="sm:col-span-3">

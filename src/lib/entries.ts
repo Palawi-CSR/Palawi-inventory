@@ -66,7 +66,9 @@ async function prepareItems(db: TenantDb, module: ModuleKey, input: EntryInput):
     if (unit && l.enteredUnit && l.enteredUnit !== unit) {
       if (l.inQty != null) l.inQty = toItemUnit(l.inQty, l.enteredUnit, unit);
       if (l.outQty != null) l.outQty = toItemUnit(l.outQty, l.enteredUnit, unit);
-      if (l.rate != null) l.amount = Math.round(l.rate * (l.inQty ?? l.outQty ?? 0) * 100) / 100;
+      // The total price stays as typed; the rate is per item unit.
+      const q = l.inQty ?? l.outQty ?? 0;
+      if (l.amount != null && q > 0) l.rate = Math.round((l.amount / q) * 100) / 100;
     }
     // Things counted in nag (pieces), packets, cylinders ... are given out whole.
     const typedIn = l.enteredUnit && unit && UNIT_ALTERNATIVES[unit]?.[l.enteredUnit] ? l.enteredUnit : unit;
