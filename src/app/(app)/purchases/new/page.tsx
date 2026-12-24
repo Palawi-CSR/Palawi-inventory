@@ -22,12 +22,22 @@ export default async function NewPurchasePage() {
   const t = await getTranslations();
   const { locale } = await getFormatPrefs();
   const names = [...new Set([...(await itemNames(tenantDb(session.clientId), locale)).values()].map((i) => i.name))].sort((a, b) => a.localeCompare(b));
+  // The unit of each item, by its Marathi and English name, so picking an item sets its unit (cabbage in नग, rice in किलो).
+  const items = await tenantDb(session.clientId).item.findMany({ where: { active: true }, select: { nameMr: true, nameEn: true, unit: true } });
+  const itemUnits: Record<string, string> = {};
+  for (const i of items) {
+    for (const n of [i.nameMr, i.nameEn]) {
+      const k = n?.trim().toLowerCase();
+      if (k && !(k in itemUnits) && (UNITS as readonly string[]).includes(i.unit)) itemUnits[k] = i.unit;
+    }
+  }
   return (
     <div className="space-y-6">
       <PageHeader title={t("purchases.newTitle")} intro={t("purchases.newIntro")} />
       <PurchaseForm
         units={UNITS.map((u) => ({ value: u, label: unitLabel(t, u) }))}
         itemNames={names}
+        itemUnits={itemUnits}
         today={todayIST()}
         defaultBoughtBy={session.name}
       />
