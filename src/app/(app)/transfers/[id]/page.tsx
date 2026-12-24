@@ -17,7 +17,8 @@ import { decidedInApp, syncDepartmentDecisions } from "@/lib/transfers";
 
 import { canReceiveFor } from "@/lib/roles";
 import { isMilkName, milkItemId } from "@/lib/milk";
-import { normalizeUnit } from "@/lib/transfer-rules";
+import { isRecordDepartment, normalizeUnit } from "@/lib/transfer-rules";
+import { departmentLabel } from "@/lib/department-label";
 
 export async function generateMetadata() {
   const t = await getTranslations("transfers");
@@ -87,7 +88,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
         <ArrowLeft size={18} aria-hidden />
         {bhandar ? t("receive.title") : t("transfers.title")}
       </Link>
-      <PageHeader title={`${tr.material} → ${t(`departments.${tr.department}`)}`}>
+      <PageHeader title={`${tr.material} → ${departmentLabel(t, tr.department, tr.departmentOther)}`}>
         <TransferStatusBadge status={tr.status} />
       </PageHeader>
       {sp.done === "received" && <Notice>{t("transfers.receivedDone")}</Notice>}
@@ -101,12 +102,15 @@ export default async function TransferPage({ params, searchParams }: { params: P
         </Notice>
       )}
       {waitingInApp && tr.externalId && <Notice>{t("transfers.waitingInApp", { app: appName })}</Notice>}
+      {isRecordDepartment(tr.department) && tr.status === "RECEIVED" && <Notice>{t("transfers.recordedHere")}</Notice>}
       {short && <Notice tone="alert">{t("transfers.shortNotice", { qty: num(tr.sentQty - tr.receivedQty!), unit })}</Notice>}
 
       <Card>
         <dl className="grid gap-3 sm:grid-cols-2">
-          {row(t("incoming.gateRef"), bhandar ? tr.gateRef ?? "—" : <Link href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">{tr.gateRef ?? "—"}</Link>)}
-          {row(t("incoming.entryDate"), formatDate(tr.gateDate, { numerals }))}
+          {tr.purchaseId
+            ? row(t("transfers.source"), bhandar ? t("transfers.fromPurchase") : <Link href={`/purchases/${tr.purchaseId}`} className="text-primary-700 underline-offset-2 hover:underline">{t("transfers.fromPurchase")}</Link>)
+            : row(t("incoming.gateRef"), bhandar || !tr.gateEntryId ? tr.gateRef ?? "—" : <Link href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">{tr.gateRef ?? "—"}</Link>)}
+          {row(tr.purchaseId ? t("purchases.date") : t("incoming.entryDate"), formatDate(tr.gateDate, { numerals }))}
           {row(t("transfers.sentQty"), `${num(tr.sentQty)} ${unit}`)}
           {row(t("transfers.receivedQty"), tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—")}
           {row(t("transfers.sentBy"), `${tr.sentByName}, ${formatDateTime(tr.sentAt, { numerals })}`)}
@@ -128,7 +132,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="space-y-3">
             <CardTitle>{t("transfers.receiveTitle")}</CardTitle>
-            <p className="text-ink-muted">{forStock ? t("transfers.receiveIntroStock") : t("transfers.receiveIntro")}</p>
+            <p className="text-ink-muted">{forStock ? (tr.purchaseId ? t("transfers.receiveIntroPurchase") : t("transfers.receiveIntroStock")) : t("transfers.receiveIntro")}</p>
             <ReceiveForm
               id={tr.id}
               sentQty={tr.sentQty}

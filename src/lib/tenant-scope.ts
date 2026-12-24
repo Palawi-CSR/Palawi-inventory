@@ -20,11 +20,12 @@ export const TENANT_MODELS = new Set([
   "GateLine",
   "Transfer",
   "Notification",
+  "Purchase",
 ]);
 
 /** Models with deletedAt; reads hide soft-deleted rows unless the caller filters on deletedAt.
  * On MongoDB an unset field is missing (not null), so "not deleted" is `{ isSet: false }`. */
-export const SOFT_DELETE_MODELS = new Set(["Institution", "User", "Item", "Entry", "Visit", "Donation", "Sahbhojan", "GasCylinder", "GasFill"]);
+export const SOFT_DELETE_MODELS = new Set(["Institution", "User", "Item", "Entry", "Visit", "Donation", "Sahbhojan", "GasCylinder", "GasFill", "Purchase"]);
 
 const WHERE_OPS = new Set([
   "findUnique",

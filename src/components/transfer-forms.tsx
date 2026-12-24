@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ActionState } from "@/lib/validation";
 import { canConvert } from "@/lib/modules";
+import { isRecordDepartment } from "@/lib/transfer-rules";
 import { allocateAction, receiveAction } from "@/app/(app)/transfers/actions";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/card";
@@ -29,6 +30,7 @@ export function AllocateForm({
   const t = useTranslations();
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<ActionState, FormData>(allocateAction, { ok: false });
+  const [department, setDepartment] = useState("");
   const id = `al-${gateEntryId}-${lineIndex}`;
   return (
     <form action={action} className="space-y-3">
@@ -41,7 +43,7 @@ export function AllocateForm({
       )}
       <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
         <Field id={`${id}-d`} label={t("transfers.department")}>
-          <Select id={`${id}-d`} name="department" required defaultValue="">
+          <Select id={`${id}-d`} name="department" required value={department} onChange={(e) => setDepartment(e.target.value)}>
             <option value="" disabled>
               {t("common.choose")}
             </option>
@@ -56,6 +58,12 @@ export function AllocateForm({
           <Input id={`${id}-q`} name="qty" type="number" inputMode="decimal" step="any" min="0" max={remaining} defaultValue={remaining} required />
         </Field>
       </div>
+      {department === "OTHER" && (
+        <Field id={`${id}-o`} label={t("transfers.otherName")}>
+          <Input id={`${id}-o`} name="departmentOther" maxLength={80} required voice />
+        </Field>
+      )}
+      {isRecordDepartment(department) && <p className="text-sm text-ink-muted">{t("transfers.recordHint")}</p>}
       <Field id={`${id}-n`} label={t("transfers.note")}>
         <Input id={`${id}-n`} name="note" maxLength={500} />
       </Field>

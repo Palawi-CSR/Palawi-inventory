@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocationState, gateLines, gateMonthPattern, medtrackUnit, normalizeUnit, parseGateDate, receivedStatus, remaining } from "./transfer-rules.ts";
+import { allocationState, defaultFirstMonth, DEPARTMENTS, gateLines, gateMonthPattern, isDepartment, isRecordDepartment, isReportPeriod, lineAmount, medtrackUnit, normalizeUnit, otherDepartmentName, parseGateDate, periodMonths, purchaseLineProblem, receivedStatus, remaining } from "./transfer-rules.ts";
 
 test("reads Gate Register dates", () => {
   assert.equal(parseGateDate("22-Dec-26"), "2026-12-22");
@@ -59,4 +59,46 @@ test("maps units to MedTrack's list", () => {
   assert.equal(medtrackUnit("kg"), null);
   assert.equal(medtrackUnit("litre"), null);
   assert.equal(medtrackUnit("dozen"), null);
+});
+test("departments: old codes kept, new ones added, record-only ones without a login", () => {
+  assert.deepEqual([...DEPARTMENTS], ["AKSHAY_BHANDAR", "SCHOOL", "MEDTRACK", "SRP", "STOCK_ROOM", "SWAGAT_KAKSHA", "PHP_OFFICE", "OTHER"]);
+  assert.ok(isRecordDepartment("STOCK_ROOM") && isRecordDepartment("SWAGAT_KAKSHA") && isRecordDepartment("PHP_OFFICE") && isRecordDepartment("OTHER"));
+  assert.ok(!isRecordDepartment("AKSHAY_BHANDAR") && !isRecordDepartment("SRP") && !isRecordDepartment("MEDTRACK") && !isRecordDepartment("SCHOOL"));
+  assert.ok(isDepartment("PHP_OFFICE") && !isDepartment("KITCHEN"));
+});
+
+test("other department needs its name typed", () => {
+  assert.equal(otherDepartmentName("OTHER", "  Garden   team "), "Garden team");
+  assert.equal(otherDepartmentName("OTHER", "   "), null);
+  assert.equal(otherDepartmentName("OTHER", null), null);
+  assert.equal(otherDepartmentName("SRP", "ignored"), null);
+});
+
+test("report periods: month, six months, year (across the year end)", () => {
+  assert.deepEqual(periodMonths("2026-04", "month"), ["2026-04"]);
+  assert.deepEqual(periodMonths("2026-10", "half"), ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03"]);
+  const year = periodMonths("2026-04", "year");
+  assert.equal(year.length, 12);
+  assert.equal(year[0], "2026-04");
+  assert.equal(year[11], "2027-03");
+  assert.equal(defaultFirstMonth("month", "2026-12-24"), "2026-12");
+  assert.equal(defaultFirstMonth("half", "2026-12-24"), "2026-10");
+  assert.equal(defaultFirstMonth("half", "2027-02-01"), "2026-10");
+  assert.equal(defaultFirstMonth("half", "2026-05-01"), "2026-04");
+  assert.equal(defaultFirstMonth("year", "2026-12-24"), "2026-04");
+  assert.equal(defaultFirstMonth("year", "2027-03-31"), "2026-04");
+  assert.ok(isReportPeriod("half") && !isReportPeriod("week"));
+});
+
+test("purchase lines are checked", () => {
+  const whole = new Set(["piece", "packet"]);
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 25, unit: "kg", rate: 42 }, whole), null);
+  assert.equal(purchaseLineProblem({ material: " ", qty: 25, unit: "kg", rate: 42 }, whole), "purchases.materialRequired");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 0, unit: "kg", rate: 42 }, whole), "transfers.qtyRequired");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: NaN, unit: "kg", rate: 42 }, whole), "transfers.qtyRequired");
+  assert.equal(purchaseLineProblem({ material: "Soap", qty: 2.5, unit: "piece", rate: 30 }, whole), "entries.wholeNumber");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 1, unit: "kg", rate: 0 }, whole), "purchases.rateRequired");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 1e6, unit: "kg", rate: 1e6 }, whole), "purchases.tooLarge");
+  assert.equal(lineAmount(2.5, 41.3), 103.25);
+  assert.equal(lineAmount(3, 33.333), 100);
 });

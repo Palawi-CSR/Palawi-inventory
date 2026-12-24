@@ -20,6 +20,8 @@ import {
   History,
   Inbox,
   Truck,
+  ShoppingCart,
+  FileChartColumn,
   Home,
   IndianRupee,
   List,
@@ -69,6 +71,8 @@ const ICONS = {
   upload: Upload,
   inbox: Inbox,
   truck: Truck,
+  cart: ShoppingCart,
+  report: FileChartColumn,
 };
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; group?: string; badge?: number };

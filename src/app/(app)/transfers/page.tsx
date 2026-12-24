@@ -14,6 +14,7 @@ import { DataTable } from "@/components/ui/table";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { Pager, pageParam, paging } from "@/components/pager";
 import { TransferStatusBadge } from "@/components/transfer-badges";
+import { departmentLabel } from "@/lib/department-label";
 
 const PAGE_SIZE = 25;
 
@@ -53,11 +54,17 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
           <Link key="d" href={`/transfers/${tr.id}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
             {formatDate(tr.sentAt, { numerals })}
           </Link>,
-          tr.gateRef ?? "—",
+          tr.purchaseId ? (
+            <Link key="g" href={`/purchases/${tr.purchaseId}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
+              {t("transfers.fromPurchase")}
+            </Link>
+          ) : (
+            tr.gateRef ?? "—"
+          ),
           <Link key="m" href={`/transfers/${tr.id}`} className="font-medium text-primary-700 underline-offset-2 hover:underline">
             {tr.material}
           </Link>,
-          t(`departments.${tr.department}`),
+          departmentLabel(t, tr.department, tr.departmentOther),
           <span key="s" className="whitespace-nowrap">{`${num(tr.sentQty)} ${unit}`}</span>,
           <span key="r" className={short ? "whitespace-nowrap font-semibold text-alert-700" : "whitespace-nowrap"}>
             {tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—"}
@@ -113,7 +120,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
 
       <Card className="p-0 sm:p-0">
         <DataTable
-          columns={[t("transfers.sentOn"), t("incoming.gateRef"), t("incoming.material"), t("transfers.department"), t("transfers.sentQty"), t("transfers.receivedQty"), t("transfers.receivedOn"), t("transfers.statusLabel")]}
+          columns={[t("transfers.sentOn"), t("transfers.source"), t("incoming.material"), t("transfers.department"), t("transfers.sentQty"), t("transfers.receivedQty"), t("transfers.receivedOn"), t("transfers.statusLabel")]}
           rows={rows}
           empty={t("transfers.empty")}
         />
