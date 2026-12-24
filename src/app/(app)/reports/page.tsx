@@ -9,7 +9,9 @@ import { todayIST } from "@/lib/entry-form";
 import { unitLabel } from "@/lib/units";
 import { departmentLabel } from "@/lib/department-label";
 import { defaultFirstMonth, DEPARTMENTS, isDepartment, isReportPeriod, REPORT_PERIODS, type ReportPeriod } from "@/lib/transfer-rules";
-import { deptKey, donationRows, purchaseRows, reportRange } from "@/lib/reports";
+import { deptKey, donationRows, purchaseRows, reportRange, sentAmount } from "@/lib/reports";
+
+const NOT_SENT = "NOT_SENT";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -109,54 +111,64 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   );
 
   async function purchaseReport() {
-    const rows = await purchaseRows(session.clientId, range, locale, department);
+    const rows = await purchaseRows(session.clientId, range, locale);
     if (rows.length === 0) return <p className="text-center text-ink-muted">{t("reports.noPurchases")}</p>;
-    const keys = [...new Set(rows.map(deptKey))].sort(order);
+    // Each purchase line split by where it went; what is not sent yet is its own group.
+    type Piece = { key: string; row: (typeof rows)[number]; qty: number; amount: number };
+    const all: Piece[] = rows.flatMap((r) => {
+      const out: Piece[] = r.sentTo.map((s) => ({ key: deptKey(s), row: r, qty: s.qty, amount: sentAmount(r, s.qty) }));
+      const left = Math.round((r.qty - r.sentTo.reduce((s, x) => s + x.qty, 0)) * 1e6) / 1e6;
+      if (left > 1e-9) out.push({ key: NOT_SENT, row: r, qty: left, amount: Math.round((r.amount - out.reduce((s, x) => s + x.amount, 0)) * 100) / 100 });
+      return out;
+    });
+    const pieces = department ? all.filter((p) => (department === "OTHER" ? p.key.startsWith("OTHER:") : p.key === department)) : all;
+    const bought = rows.reduce((s, r) => s + r.amount, 0);
+    const keys = [...new Set(pieces.map((p) => p.key))].sort((a, b) => (a === NOT_SENT ? 1 : b === NOT_SENT ? -1 : order(a, b)));
     const many = range.months.length > 1;
-    const grand = rows.reduce((s, r) => s + r.amount, 0);
-    const byMonth = (k: string | null, m: string) => rows.filter((r) => (k == null || deptKey(r) === k) && r.day.startsWith(m)).reduce((s, r) => s + r.amount, 0);
-    const bills = (k: string) => new Set(rows.filter((r) => deptKey(r) === k).map((r) => r.link)).size;
+    const sum = (ps: Piece[]) => ps.reduce((s, p) => s + p.amount, 0);
+    const byMonth = (k: string | null, m: string) => sum(pieces.filter((p) => (k == null || p.key === k) && p.row.day.startsWith(m)));
+    const name = (k: string) => (k === NOT_SENT ? t("reports.notSentYet") : deptName(k));
     return (
       <>
-        <section className="space-y-2">
-          <h2 className="font-semibold text-ink">{t("reports.departmentWise")}</h2>
-          <SheetTable
-            columns={[t("reports.department"), ...(many ? range.months.map(mLabel) : []), t("reports.bills"), t("purchases.total")]}
-            rows={keys.map((k) => [
-              deptName(k),
-              ...(many ? range.months.map((m) => (byMonth(k, m) ? inr(byMonth(k, m)) : "—")) : []),
-              num(bills(k)),
-              inr(rows.filter((r) => deptKey(r) === k).reduce((s, r) => s + r.amount, 0)),
-            ])}
-            foot={[t("reports.grandTotal"), ...(many ? range.months.map((m) => (byMonth(null, m) ? inr(byMonth(null, m)) : "—")) : []), num(new Set(rows.map((r) => r.link)).size), inr(grand)]}
-          />
-        </section>
-        {keys.map((k) => {
-          const mine = rows.filter((r) => deptKey(r) === k);
-          return (
-            <section key={k} className="space-y-2 break-inside-avoid-page">
-              <h2 className="font-semibold text-ink">{deptName(k)}</h2>
+        <p className="text-ink">{t("reports.purchaseSummary", { amount: inr(bought), lines: num(rows.length) })}</p>
+        {pieces.length === 0 ? (
+          <p className="text-center text-ink-muted">{t("reports.nothingForDepartment")}</p>
+        ) : (
+          <>
+            <section className="space-y-2">
+              <h2 className="font-semibold text-ink">{t("reports.departmentWise")}</h2>
               <SheetTable
-                columns={[t("reports.date"), t("reports.supplier"), t("purchases.billNo"), t("reports.material"), t("reports.qty"), t("purchases.rate"), t("purchases.amount")]}
-                rows={mine.map((r) => [
-                  formatDate(r.day, { numerals }),
-                  r.source === "stockIn" ? `${localText(r.supplier, locale)} (${t("reports.stockInRegister")})` : localText(r.supplier, locale),
-                  r.billNo ?? "—",
-                  r.material,
-                  `${num(r.qty)} ${unitLabel(t, r.unit)}`,
-                  r.rate != null ? inr(r.rate) : "—",
-                  inr(r.amount),
-                ])}
-                links={mine.map((r) => r.link)}
-                foot={[t("reports.subtotal"), "", "", "", "", "", inr(mine.reduce((s, r) => s + r.amount, 0))]}
+                columns={[t("reports.department"), ...(many ? range.months.map(mLabel) : []), t("purchases.total")]}
+                rows={keys.map((k) => [name(k), ...(many ? range.months.map((m) => (byMonth(k, m) ? inr(byMonth(k, m)) : "—")) : []), inr(sum(pieces.filter((p) => p.key === k)))])}
+                foot={[t("reports.grandTotal"), ...(many ? range.months.map((m) => (byMonth(null, m) ? inr(byMonth(null, m)) : "—")) : []), inr(sum(pieces))]}
               />
             </section>
-          );
-        })}
+            {keys.map((k) => {
+              const mine = pieces.filter((p) => p.key === k);
+              return (
+                <section key={k} className="space-y-2 break-inside-avoid-page">
+                  <h2 className="font-semibold text-ink">{name(k)}</h2>
+                  <SheetTable
+                    columns={[t("reports.date"), t("purchases.boughtBy"), t("reports.material"), t("reports.qty"), t("purchases.rate"), t("purchases.amount")]}
+                    rows={mine.map((p) => [
+                      formatDate(p.row.day, { numerals }),
+                      p.row.source === "stockIn" ? `${p.row.boughtBy} (${t("reports.stockInRegister")})` : p.row.boughtBy,
+                      p.row.material,
+                      `${num(p.qty)} ${unitLabel(t, p.row.unit)}`,
+                      p.row.rate != null ? inr(p.row.rate) : "—",
+                      inr(p.amount),
+                    ])}
+                    links={mine.map((p) => p.row.link)}
+                    foot={[t("reports.subtotal"), "", "", "", "", inr(sum(mine))]}
+                  />
+                </section>
+              );
+            })}
+          </>
+        )}
       </>
     );
   }
-
   async function donationRowsOrError() {
     try {
       return { rows: await donationRows(session.clientId, range, locale), failed: false };

@@ -445,10 +445,13 @@ model Counter {
 /// One material line of a Gate Register donation (Palawi-CSR.gate_register.donations[i]), created the first time it
 /// is allocated. Not a copy of the gate entry: it only holds how much of the line has been sent to departments, so
 /// two people allocating the same line at once cannot send more than was received (the update is conditional).
+/// A purchase line is tracked the same way (source "purchase", gateEntryId = the purchase id, gateRef empty).
 model GateLine {
   id           String   @id @default(cuid()) @map("_id")
   clientId     String
-  /// _id of the gate_register document (hex).
+  /// Not set for a gate line; "purchase" for a purchase line.
+  source       String?
+  /// _id of the gate_register document (hex), or of the purchase.
   gateEntryId  String
   /// Gate registration number, e.g. PLW-000005.
   gateRef      String?
@@ -467,14 +470,15 @@ model GateLine {
   @@map("gate_lines")
 }
 
-/// Material sent to a department, and what the department received: a gate donation line, or a purchase line
-/// (bought for that department).
+/// Material sent from Incoming stock to a department, and what the department received: part of a gate donation line
+/// or of a purchase line.
 model Transfer {
   id             String    @id @default(cuid()) @map("_id")
   clientId       String
   institutionId  String?
-  /// Gate donation: the gate line and entry. Not set for a purchase.
+  /// The incoming line it was taken from (gate or purchase); empty only on transfers made before purchases existed.
   gateLineId     String?
+  /// Gate donation: the gate entry. Not set for a purchase.
   gateEntryId    String?
   gateRef        String?
   /// Day of the gate entry, or of the purchase.
@@ -533,19 +537,16 @@ type PurchaseLine {
   amount   Float
 }
 
-/// Material bought for a department (the gate register holds what visitors donate). Each line is sent to the
-/// department as a transfer: Akshay Bhandar takes it into stock, Navneet / Sanjivani / Dnyanmandir get a request in
-/// their application, and departments without a login have it recorded here as received.
+/// Material bought (the gate register holds what visitors donate). Like a gate donation it waits in Incoming stock
+/// and is sent to departments from there, line by line (see GateLine / Transfer).
 model Purchase {
   id              String         @id @default(cuid()) @map("_id")
   clientId        String
   institutionId   String?
-  /// Day of the purchase (bill date), 00:00 UTC.
+  /// Day of the purchase, 00:00 UTC.
   date            DateTime
-  department      String
-  departmentOther String?
-  supplier        String
-  billNo          String?
+  /// The person who did the buying.
+  boughtBy        String
   lines           PurchaseLine[]
   /// Sum of the line amounts, in rupees.
   total           Float
@@ -559,7 +560,6 @@ model Purchase {
   deleteReason    String?
 
   @@index([clientId, date])
-  @@index([clientId, department, date])
   @@map("purchases")
 }
 

@@ -37,24 +37,25 @@ export async function notify(
 }
 
 /**
- * Sends part (or all) of a gate material line to a department. The quantity is checked against what is still
+ * Sends part (or all) of an incoming line (a gate donation or a purchase) to a department. The quantity is checked against what is still
  * unallocated in the same conditional update that takes it, so a line can never be sent twice over.
  */
 export async function allocate(
   session: Session,
-  input: { gateEntryId: string; lineIndex: number; department: string; departmentOther?: string | null; qty: number; note: string | null },
+  input: { source?: "gate" | "purchase"; gateEntryId: string; lineIndex: number; department: string; departmentOther?: string | null; qty: number; note: string | null },
 ): Promise<TransferResult> {
   if (!canHandle(session)) return { ok: false, error: "common.denied" };
-  if (!(await gateEnabled(session.clientId))) return { ok: false, error: "common.denied" };
+  const fromPurchase = input.source === "purchase";
+  if (!fromPurchase && !(await gateEnabled(session.clientId))) return { ok: false, error: "common.denied" };
   if (!isDepartment(input.department)) return { ok: false, error: "transfers.chooseDepartment" };
   const departmentOther = otherDepartmentName(input.department, input.departmentOther);
   if (input.department === "OTHER" && !departmentOther) return { ok: false, error: "transfers.otherNameRequired" };
   // Departments without a login: the store hands it over and records it as received there and then.
   const handedOver = isRecordDepartment(input.department);
   if (!Number.isFinite(input.qty) || input.qty <= 0) return { ok: false, error: "transfers.qtyRequired" };
-  const entry = await gateEntry(input.gateEntryId);
+  const entry = fromPurchase ? await purchaseEntry(session.clientId, input.gateEntryId) : await gateEntry(input.gateEntryId);
   const line = entry?.lines.find((l) => l.index === input.lineIndex);
-  if (!entry || !line) return { ok: false, error: "transfers.gateNotFound" };
+  if (!entry || !line) return { ok: false, error: fromPurchase ? "purchases.notFound" : "transfers.gateNotFound" };
   const qty = round6(input.qty);
   if (qty > line.qty + EPS) return { ok: false, error: "transfers.overAllocated" };
   // MedTrack takes only whole counts in its own medical units (strips, bottles, nag...).
@@ -64,11 +65,12 @@ export async function allocate(
   const department = input.department as Department;
 
   const key = { clientId: session.clientId, gateEntryId: entry.id, lineIndex: line.index };
+  const source = fromPurchase ? { source: "purchase" } : {};
   // The line record is created once; two people allocating it at the same moment both end up using the one record.
   let gateLine = await db.gateLine.findFirst({ where: key });
   if (!gateLine) {
     try {
-      gateLine = await db.gateLine.create({ data: { ...key, gateRef: entry.ref, material: line.material, qty: line.qty, unit: line.unit, gateDate: dayToDate(entry.day) } });
+      gateLine = await db.gateLine.create({ data: { ...key, ...source, gateRef: entry.ref, material: line.material, qty: line.qty, unit: line.unit, gateDate: dayToDate(entry.day) } });
     } catch (e) {
       if (!isUniqueClash(e)) throw e;
       gateLine = await db.gateLine.findFirstOrThrow({ where: key });
@@ -88,7 +90,7 @@ export async function allocate(
           clientId: session.clientId,
           institutionId: session.institutionId,
           gateLineId: lineId,
-          gateEntryId: entry.id,
+          ...(fromPurchase ? { purchaseId: entry.id, purchaseLine: line.index } : { gateEntryId: entry.id }),
           gateRef: entry.ref,
           gateDate: dayToDate(entry.day),
           material: line.material,
@@ -102,7 +104,7 @@ export async function allocate(
           ...(handedOver ? handedOverData(session, qty) : { status: "TRANSFERRED" }),
         },
       });
-      await audit(session, { action: "create", entity: "Transfer", entityId: t.id, newValue: { gateRef: entry.ref, gateEntryId: entry.id, line: line.index, material: line.material, qty, unit: line.unit, department, departmentOther, handedOver } }, tx);
+      await audit(session, { action: "create", entity: "Transfer", entityId: t.id, newValue: { gateRef: entry.ref, [fromPurchase ? "purchaseId" : "gateEntryId"]: entry.id, line: line.index, material: line.material, qty, unit: line.unit, department, departmentOther, handedOver } }, tx);
       if (!handedOver) {
         await notify(tx, session.clientId, {
           type: "TRANSFER_SENT",
@@ -124,6 +126,13 @@ export async function allocate(
 }
 
 export class TransferError extends Error {}
+
+/** A purchase as an incoming entry, in the same shape as a gate entry (no gate reference). Deleted ones are not. */
+async function purchaseEntry(clientId: string, id: string) {
+  const p = await tenantDb(clientId).purchase.findFirst({ where: { id } });
+  if (!p) return null;
+  return { id: p.id, ref: null, day: p.date.toISOString().slice(0, 10), lines: p.lines.map((l, index) => ({ index, material: l.material, qty: l.qty, unit: l.unit })) };
+}
 
 /** A department without a login: received in full by the store user who handed it over. */
 export function handedOverData(session: Session, qty: number) {
@@ -230,7 +239,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
         const register = stock.milk ? "milk" : "purchase";
         const kind = bought ? "purchase" : "donation";
         // The rate per stock unit: what was paid for what is kept (it may have been counted in another unit).
-        const rate = boughtLine && stock.qty > 0 ? Math.round(((boughtLine.amount * received) / t.sentQty / stock.qty) * 100) / 100 : null;
+        const rate = boughtLine && stock.qty > 0 ? Math.round(((boughtLine.rate * received) / stock.qty) * 100) / 100 : null;
         const entry = await tx.entry.create({
           data: {
             clientId: session.clientId,
@@ -240,7 +249,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
             fields: stock.milk
               ? { milkQty: stock.qty, gateRef: t.gateRef, transferId: t.id, ...(bought ? { purchaseId: bought.id } : {}) }
               : bought
-                ? { supplier: bought.supplier, billNo: bought.billNo, transferId: t.id, purchaseId: bought.id }
+                ? { supplier: `Purchase (${bought.boughtBy})`, billNo: null, transferId: t.id, purchaseId: bought.id }
                 : { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
             lines: stock.milk
               ? []
@@ -476,10 +485,10 @@ export async function allocations(clientId: string, gateEntryIds: string[]) {
   const map = new Map<string, { allocated: number; departments: Set<string> }>();
   if (!gateEntryIds.length) return map;
   const db = tenantDb(clientId);
-  const [lines, transfers] = await Promise.all([
-    db.gateLine.findMany({ where: { gateEntryId: { in: gateEntryIds } }, select: { id: true, gateEntryId: true, lineIndex: true, allocatedQty: true } }),
-    db.transfer.findMany({ where: { gateEntryId: { in: gateEntryIds }, status: { notIn: ["REJECTED", "FAILED"] } }, select: { gateLineId: true, department: true } }),
-  ]);
+  const lines = await db.gateLine.findMany({ where: { gateEntryId: { in: gateEntryIds } }, select: { id: true, gateEntryId: true, lineIndex: true, allocatedQty: true } });
+  const transfers = lines.length
+    ? await db.transfer.findMany({ where: { gateLineId: { in: lines.map((l) => l.id) }, status: { notIn: ["REJECTED", "FAILED"] } }, select: { gateLineId: true, department: true } })
+    : [];
   const byLine = new Map(lines.map((l) => [l.id, `${l.gateEntryId}:${l.lineIndex}`]));
   for (const l of lines) map.set(`${l.gateEntryId}:${l.lineIndex}`, { allocated: l.allocatedQty, departments: new Set() });
   for (const t of transfers) {

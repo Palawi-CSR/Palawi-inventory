@@ -3,7 +3,9 @@ import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatNumber, localText } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
-import { validMonth } from "@/lib/ui-data";
+import { monthRange, validMonth } from "@/lib/ui-data";
+import { tenantDb } from "@/lib/tenant";
+import { dateToDay } from "@/lib/entries";
 import { unitLabel } from "@/lib/units";
 import { gateEnabled, gateEntriesForMonth } from "@/lib/gate-source";
 import { allocations, syncGateArrivals } from "@/lib/transfers";
@@ -22,7 +24,7 @@ export async function generateMetadata() {
   return { title: t("title") };
 }
 
-/** Materials received at the gate (from the Gate Register app), with how much of each has been sent to departments. */
+/** Materials received at the gate (from the Gate Register app) and purchases, with how much of each has been sent to departments. */
 export default async function IncomingPage({ searchParams }: { searchParams: Promise<{ month?: string; page?: string; show?: string }> }) {
   const session = await requireUser();
   const sp = await searchParams;
@@ -31,24 +33,27 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
 
-  if (!(await gateEnabled(session.clientId))) {
-    return (
-      <div>
-        <PageHeader title={t("incoming.title")} />
-        <Notice>{t("incoming.notConnected")}</Notice>
-      </div>
-    );
-  }
-  await syncGateArrivals(session.clientId);
+  const hasGate = await gateEnabled(session.clientId);
+  if (hasGate) await syncGateArrivals(session.clientId);
 
-  let entries: Awaited<ReturnType<typeof gateEntriesForMonth>> = [];
+  let gateEntries: Awaited<ReturnType<typeof gateEntriesForMonth>> = [];
   let failed = false;
-  try {
-    entries = await gateEntriesForMonth(month);
-  } catch (e) {
-    console.error("Gate read failed", e);
-    failed = true;
+  if (hasGate) {
+    try {
+      gateEntries = await gateEntriesForMonth(month);
+    } catch (e) {
+      console.error("Gate read failed", e);
+      failed = true;
+    }
   }
+  // Purchases wait here too, until they are sent to departments.
+  const { start, end } = monthRange(month);
+  const purchases = await tenantDb(session.clientId).purchase.findMany({ where: { date: { gte: start, lt: end } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+  type Incoming = { id: string; day: string; ref: string | null; purchase: boolean; lines: { index: number; material: string; qty: number; unit: string; category: string | null }[] };
+  const entries: Incoming[] = [
+    ...gateEntries.map((e) => ({ id: e.id, day: e.day, ref: e.ref, purchase: false, lines: e.lines })),
+    ...purchases.map((p) => ({ id: p.id, day: dateToDay(p.date), ref: null, purchase: true, lines: p.lines.map((l, index) => ({ index, material: l.material, qty: l.qty, unit: l.unit, category: null })) })),
+  ].sort((a, b) => b.day.localeCompare(a.day));
   const alloc = await allocations(session.clientId, entries.map((e) => e.id));
   const deptName = (d: string) => t(`departments.${d}`);
 
@@ -69,10 +74,10 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
       key: `${e.id}:${l.index}`,
       cells: [
         <span key="d" className="whitespace-nowrap">{formatDate(e.day, { numerals })}</span>,
-        <Link key="r" href={`/incoming/${e.id}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
-          {e.ref ?? "—"}
+        <Link key="r" href={e.purchase ? `/purchases/${e.id}` : `/incoming/${e.id}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
+          {e.purchase ? t("transfers.fromPurchase") : e.ref ?? "—"}
         </Link>,
-        <Link key="m" href={`/incoming/${e.id}`} className="font-medium text-primary-700 underline-offset-2 hover:underline">
+        <Link key="m" href={e.purchase ? `/purchases/${e.id}` : `/incoming/${e.id}`} className="font-medium text-primary-700 underline-offset-2 hover:underline">
           {l.material}
         </Link>,
         l.category ? localText(l.category, locale) : "—",
@@ -95,6 +100,7 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-6">
       <PageHeader title={t("incoming.title")} intro={t("incoming.intro")} />
+      {!hasGate && <Notice>{t("incoming.notConnected")}</Notice>}
       {failed && <Notice tone="alert">{t("incoming.readFailed")}</Notice>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -119,7 +125,7 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
 
       <Card className="p-0 sm:p-0">
         <DataTable
-          columns={[t("incoming.entryDate"), t("incoming.gateRef"), t("incoming.material"), t("items.category"), t("incoming.qty"), t("incoming.allocationStatus"), t("incoming.departments")]}
+          columns={[t("incoming.entryDate"), t("transfers.source"), t("incoming.material"), t("items.category"), t("incoming.qty"), t("incoming.allocationStatus"), t("incoming.departments")]}
           rows={rows}
           empty={t("incoming.empty")}
         />

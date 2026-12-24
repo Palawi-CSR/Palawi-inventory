@@ -13,15 +13,18 @@ import { useErrorText } from "./use-error-text";
 
 type Option = { value: string; label: string };
 
-/** Send some or all of a gate material line to a department. */
+/** Send some or all of an incoming line (gate donation or purchase) to a department. */
 export function AllocateForm({
   gateEntryId,
   lineIndex,
   remaining,
   unitLabel,
   departments,
+  source = "gate",
 }: {
+  /** The gate entry id, or the purchase id when source is "purchase". */
   gateEntryId: string;
+  source?: "gate" | "purchase";
   lineIndex: number;
   remaining: number;
   unitLabel: string;
@@ -36,6 +39,7 @@ export function AllocateForm({
     <form action={action} className="space-y-3">
       <input type="hidden" name="gateEntryId" value={gateEntryId} />
       <input type="hidden" name="lineIndex" value={lineIndex} />
+      <input type="hidden" name="source" value={source} />
       {state.message && (
         <Notice tone="alert">
           <p>{errorText(state.message)}</p>

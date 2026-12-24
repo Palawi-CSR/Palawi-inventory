@@ -19,10 +19,12 @@ function refresh() {
 export async function allocateAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const session = await requireUser();
   const gateEntryId = text(fd, "gateEntryId");
-  const r = await allocate(session, { gateEntryId, lineIndex: Number(text(fd, "lineIndex")), department: text(fd, "department"), departmentOther: optText(fd, "departmentOther", 80), qty: num(fd, "qty"), note: optText(fd, "note") });
+  const source = text(fd, "source") === "purchase" ? "purchase" : "gate";
+  const r = await allocate(session, { source, gateEntryId, lineIndex: Number(text(fd, "lineIndex")), department: text(fd, "department"), departmentOther: optText(fd, "departmentOther", 80), qty: num(fd, "qty"), note: optText(fd, "note") });
   if (!r.ok) return { ok: false, message: r.error };
   refresh();
-  redirect(`/incoming/${gateEntryId}?done=${isRecordDepartment(text(fd, "department")) ? "handed" : "sent"}`);
+  const done = isRecordDepartment(text(fd, "department")) ? "handed" : "sent";
+  redirect(source === "purchase" ? `/purchases/${gateEntryId}?done=${done}` : `/incoming/${gateEntryId}?done=${done}`);
 }
 
 export async function receiveAction(_prev: ActionState, fd: FormData): Promise<ActionState> {

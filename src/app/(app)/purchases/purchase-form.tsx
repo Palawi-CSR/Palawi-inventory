@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
 import type { ActionState } from "@/lib/validation";
 import { formatINR } from "@/lib/format";
-import { isRecordDepartment, lineAmount } from "@/lib/transfer-rules";
+import { lineAmount } from "@/lib/transfer-rules";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, Notice } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -15,16 +15,15 @@ import { createPurchaseAction } from "./actions";
 type Option = { value: string; label: string };
 type Row = { key: number; material: string; qty: string; unit: string; rate: string };
 
-const APP_DEPARTMENTS = ["SRP", "MEDTRACK", "SCHOOL"];
 const toNum = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
 
-/** A purchase: who it was bought for, from whom, and each thing bought with its quantity and rate. */
-export function PurchaseForm({ departments, units, itemNames, today }: { departments: Option[]; units: Option[]; itemNames: string[]; today: string }) {
+/** A purchase: the day, who bought, and each thing bought with its quantity and rate. Sent to departments later. */
+export function PurchaseForm({ units, itemNames, today, defaultBoughtBy }: { units: Option[]; itemNames: string[]; today: string; defaultBoughtBy: string }) {
   const t = useTranslations();
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<ActionState, FormData>(createPurchaseAction, { ok: false });
   const [date, setDate] = useState(today);
-  const [department, setDepartment] = useState("");
+  const [boughtBy, setBoughtBy] = useState(defaultBoughtBy);
   const [rows, setRows] = useState<Row[]>([{ key: 0, material: "", qty: "", unit: "kg", rate: "" }]);
   const [nextKey, setNextKey] = useState(1);
   const err = (k: string) => errorText(state.errors?.[k]);
@@ -41,16 +40,6 @@ export function PurchaseForm({ departments, units, itemNames, today }: { departm
     return Number.isFinite(q) && Number.isFinite(rate) && q > 0 && rate > 0 ? lineAmount(q, rate) : null;
   };
   const total = rows.reduce((s, r) => s + (amountOf(r) ?? 0), 0);
-  const where = !department
-    ? null
-    : department === "AKSHAY_BHANDAR"
-      ? t("purchases.goesToBhandar")
-      : APP_DEPARTMENTS.includes(department)
-        ? t("purchases.goesToApp", { app: departments.find((d) => d.value === department)?.label ?? "" })
-        : isRecordDepartment(department)
-          ? t("purchases.goesToRecord")
-          : null;
-
   return (
     <form action={action} className="space-y-6" noValidate={false}>
       {state.message && (
@@ -64,28 +53,8 @@ export function PurchaseForm({ departments, units, itemNames, today }: { departm
           <Field id="p-date" label={t("purchases.date")} error={err("date")}>
             <Input id="p-date" name="date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} required />
           </Field>
-          <Field id="p-dept" label={t("purchases.department")} error={err("department")} hint={where ?? undefined}>
-            <Select id="p-dept" name="department" required value={department} onChange={(e) => setDepartment(e.target.value)}>
-              <option value="" disabled>
-                {t("common.choose")}
-              </option>
-              {departments.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {department === "OTHER" && (
-            <Field id="p-other" label={t("transfers.otherName")} error={err("departmentOther")}>
-              <Input id="p-other" name="departmentOther" maxLength={80} required defaultValue={state.values?.departmentOther} voice />
-            </Field>
-          )}
-          <Field id="p-supplier" label={t("purchases.supplier")} hint={t("purchases.supplierHint")} error={err("supplier")}>
-            <Input id="p-supplier" name="supplier" maxLength={200} required defaultValue={state.values?.supplier} voice />
-          </Field>
-          <Field id="p-bill" label={`${t("purchases.billNo")} (${t("common.optional")})`}>
-            <Input id="p-bill" name="billNo" maxLength={60} defaultValue={state.values?.billNo} />
+          <Field id="p-by" label={t("purchases.boughtBy")} hint={t("purchases.boughtByHint")} error={err("boughtBy")}>
+            <Input id="p-by" name="boughtBy" maxLength={120} required value={boughtBy} onChange={(e) => setBoughtBy(e.target.value)} voice />
           </Field>
         </div>
       </Card>
