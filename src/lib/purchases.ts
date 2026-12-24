@@ -6,7 +6,7 @@ import { UNITS } from "./modules";
 import { WHOLE_UNITS } from "./stock";
 import { dayToDate } from "./entries";
 import { TransferError } from "./transfers";
-import { lineAmount, purchaseLineProblem, type PurchaseLineInput } from "./transfer-rules";
+import { purchaseLineProblem, rupees, unitRate, type PurchaseLineInput } from "./transfer-rules";
 import type { Session } from "./session-token";
 
 // A purchase records what was bought, on which day and by whom. Like a gate donation it then waits in Incoming
@@ -52,7 +52,7 @@ export async function createPurchase(session: Session, input: PurchaseInput): Pr
   const problem = purchaseProblems(input);
   if (problem) return { ok: false, error: problem.message, errors: problem.errors };
   const db = tenantDb(session.clientId);
-  const lines = input.lines.map((l) => ({ material: l.material.trim().slice(0, 200), qty: Math.round(l.qty * 1e6) / 1e6, unit: l.unit, rate: Math.round(l.rate * 100) / 100, amount: lineAmount(l.qty, l.rate) }));
+  const lines = input.lines.map((l) => ({ material: l.material.trim().slice(0, 200), qty: Math.round(l.qty * 1e6) / 1e6, unit: l.unit, rate: unitRate(l.amount, l.qty), amount: rupees(l.amount) }));
   const total = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
   const boughtBy = input.boughtBy.trim().replace(/\s+/g, " ").slice(0, 120);
   const p = await db.$transaction(async (tx) => {

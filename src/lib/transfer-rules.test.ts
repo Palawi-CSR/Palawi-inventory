@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocationState, defaultFirstMonth, DEPARTMENTS, gateLines, gateMonthPattern, isDepartment, isRecordDepartment, isReportPeriod, lineAmount, medtrackUnit, normalizeUnit, otherDepartmentName, parseGateDate, periodMonths, purchaseLineProblem, receivedStatus, remaining } from "./transfer-rules.ts";
+import { allocationState, defaultFirstMonth, DEPARTMENTS, gateLines, gateMonthPattern, isDepartment, isRecordDepartment, isReportPeriod, medtrackUnit, normalizeUnit, otherDepartmentName, parseGateDate, periodMonths, purchaseLineProblem, receivedStatus, remaining, unitRate } from "./transfer-rules.ts";
 
 test("reads Gate Register dates", () => {
   assert.equal(parseGateDate("22-Dec-26"), "2026-12-22");
@@ -92,13 +92,14 @@ test("report periods: month, six months, year (across the year end)", () => {
 
 test("purchase lines are checked", () => {
   const whole = new Set(["piece", "packet"]);
-  assert.equal(purchaseLineProblem({ material: "Rice", qty: 25, unit: "kg", rate: 42 }, whole), null);
-  assert.equal(purchaseLineProblem({ material: " ", qty: 25, unit: "kg", rate: 42 }, whole), "purchases.materialRequired");
-  assert.equal(purchaseLineProblem({ material: "Rice", qty: 0, unit: "kg", rate: 42 }, whole), "transfers.qtyRequired");
-  assert.equal(purchaseLineProblem({ material: "Rice", qty: NaN, unit: "kg", rate: 42 }, whole), "transfers.qtyRequired");
-  assert.equal(purchaseLineProblem({ material: "Soap", qty: 2.5, unit: "piece", rate: 30 }, whole), "entries.wholeNumber");
-  assert.equal(purchaseLineProblem({ material: "Rice", qty: 1, unit: "kg", rate: 0 }, whole), "purchases.rateRequired");
-  assert.equal(purchaseLineProblem({ material: "Rice", qty: 1e6, unit: "kg", rate: 1e6 }, whole), "purchases.tooLarge");
-  assert.equal(lineAmount(2.5, 41.3), 103.25);
-  assert.equal(lineAmount(3, 33.333), 100);
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 25, unit: "kg", amount: 1050 }, whole), null);
+  assert.equal(purchaseLineProblem({ material: " ", qty: 25, unit: "kg", amount: 1050 }, whole), "purchases.materialRequired");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 0, unit: "kg", amount: 1050 }, whole), "transfers.qtyRequired");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: NaN, unit: "kg", amount: 1050 }, whole), "transfers.qtyRequired");
+  assert.equal(purchaseLineProblem({ material: "Soap", qty: 2.5, unit: "piece", amount: 75 }, whole), "entries.wholeNumber");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 1, unit: "kg", amount: 0 }, whole), "purchases.amountRequired");
+  assert.equal(purchaseLineProblem({ material: "Rice", qty: 1, unit: "kg", amount: 2e9 }, whole), "purchases.tooLarge");
+  assert.equal(unitRate(1050, 25), 42);
+  assert.equal(unitRate(100, 3), 33.33);
+  assert.equal(unitRate(50, 0), 0);
 });

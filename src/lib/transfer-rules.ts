@@ -135,17 +135,19 @@ export function defaultFirstMonth(period: ReportPeriod, today: string): string {
   return m >= 4 ? `${y}-04` : `${y - 1}-04`;
 }
 
-export type PurchaseLineInput = { material: string; qty: number; unit: string; rate: number };
-/** Problems with one purchase line (translation keys), or null when it is fine. Amount = qty × rate, in rupees. */
+export type PurchaseLineInput = { material: string; qty: number; unit: string; amount: number };
+/** Problems with one purchase line (translation keys), or null when it is fine. The total price paid for the line is typed, in rupees. */
 export function purchaseLineProblem(l: PurchaseLineInput, wholeUnits: ReadonlySet<string>): string | null {
   if (!l.material.trim()) return "purchases.materialRequired";
   if (!Number.isFinite(l.qty) || l.qty <= 0) return "transfers.qtyRequired";
   if (wholeUnits.has(l.unit) && Math.abs(l.qty - Math.round(l.qty)) > EPS) return "entries.wholeNumber";
-  if (!Number.isFinite(l.rate) || l.rate <= 0) return "purchases.rateRequired";
-  if (l.qty * l.rate > 1e9) return "purchases.tooLarge";
+  if (!Number.isFinite(l.amount) || l.amount <= 0) return "purchases.amountRequired";
+  if (l.amount > 1e9) return "purchases.tooLarge";
   return null;
 }
-export const lineAmount = (qty: number, rate: number) => Math.round(qty * rate * 100) / 100;
+/** Price per unit worked out from the total price (rupees, 2 decimals). */
+export const unitRate = (amount: number, qty: number) => (qty > 0 ? Math.round((amount / qty) * 100) / 100 : 0);
+export const rupees = (n: number) => Math.round(n * 100) / 100;
 
 export type AllocationState = "NONE" | "PARTIAL" | "FULL";
 export function allocationState(qty: number, allocated: number): AllocationState {

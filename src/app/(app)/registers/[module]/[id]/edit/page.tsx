@@ -40,7 +40,7 @@ export default async function EditEntryPage({ params }: { params: Promise<{ modu
       kind: str(l.kind),
       source: str(l.source) || "purchased",
       donorName: str(l.donorName),
-      rate: str(l.rate),
+      amount: str(l.amount ?? (l.rate != null && (l.inQty ?? l.outQty) ? Math.round(l.rate * (l.inQty ?? l.outQty ?? 0) * 100) / 100 : null)),
       expiryDate: l.expiryDate ? dateToDay(l.expiryDate) : "",
       acknowledged: l.acknowledged ?? true,
       note: str(l.note),

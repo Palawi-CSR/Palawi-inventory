@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
 import type { ActionState } from "@/lib/validation";
 import { formatINR } from "@/lib/format";
-import { lineAmount } from "@/lib/transfer-rules";
+import { unitRate } from "@/lib/transfer-rules";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, Notice } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -13,32 +13,32 @@ import { useErrorText } from "@/components/use-error-text";
 import { createPurchaseAction } from "./actions";
 
 type Option = { value: string; label: string };
-type Row = { key: number; material: string; qty: string; unit: string; rate: string };
+type Row = { key: number; material: string; qty: string; unit: string; amount: string };
 
 const toNum = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
 
-/** A purchase: the day, who bought, and each thing bought with its quantity and rate. Sent to departments later. */
+/** A purchase: the day, who bought, and each thing bought with its quantity and the total price paid. Sent to departments later. */
 export function PurchaseForm({ units, itemNames, today, defaultBoughtBy }: { units: Option[]; itemNames: string[]; today: string; defaultBoughtBy: string }) {
   const t = useTranslations();
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<ActionState, FormData>(createPurchaseAction, { ok: false });
   const [date, setDate] = useState(today);
   const [boughtBy, setBoughtBy] = useState(defaultBoughtBy);
-  const [rows, setRows] = useState<Row[]>([{ key: 0, material: "", qty: "", unit: "kg", rate: "" }]);
+  const [rows, setRows] = useState<Row[]>([{ key: 0, material: "", qty: "", unit: "kg", amount: "" }]);
   const [nextKey, setNextKey] = useState(1);
   const err = (k: string) => errorText(state.errors?.[k]);
 
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const add = () => {
-    setRows((rs) => [...rs, { key: nextKey, material: "", qty: "", unit: rs[rs.length - 1]?.unit ?? "kg", rate: "" }]);
+    setRows((rs) => [...rs, { key: nextKey, material: "", qty: "", unit: rs[rs.length - 1]?.unit ?? "kg", amount: "" }]);
     setNextKey((k) => k + 1);
   };
   const remove = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
   const amountOf = (r: Row) => {
-    const q = toNum(r.qty);
-    const rate = toNum(r.rate);
-    return Number.isFinite(q) && Number.isFinite(rate) && q > 0 && rate > 0 ? lineAmount(q, rate) : null;
+    const a = toNum(r.amount);
+    return Number.isFinite(a) && a > 0 ? a : null;
   };
+  const unitLabel = (u: string) => units.find((o) => o.value === u)?.label ?? u;
   const total = rows.reduce((s, r) => s + (amountOf(r) ?? 0), 0);
   return (
     <form action={action} className="space-y-6" noValidate={false}>
@@ -70,11 +70,13 @@ export function PurchaseForm({ units, itemNames, today, defaultBoughtBy }: { uni
         <ol className="space-y-4">
           {rows.map((r, i) => {
             const amount = amountOf(r);
+            const q = toNum(r.qty);
+            const perUnit = amount != null && Number.isFinite(q) && q > 0 ? unitRate(amount, q) : null;
             const id = `p-l${r.key}`;
             const lineError = err(`lines.${i}`);
             return (
               <li key={r.key} className="rounded-xl border border-primary-100 p-3">
-                <div className="grid gap-3 sm:grid-cols-[minmax(10rem,2fr)_7rem_8rem_8rem_auto] sm:items-end">
+                <div className="grid gap-3 sm:grid-cols-[minmax(10rem,2fr)_7rem_8rem_9rem_auto] sm:items-end">
                   <Field id={`${id}-m`} label={`${i + 1}. ${t("purchases.material")}`}>
                     <Input id={`${id}-m`} name="material" list="p-items" maxLength={200} value={r.material} onChange={(e) => set(r.key, { material: e.target.value })} required voice />
                   </Field>
@@ -90,16 +92,16 @@ export function PurchaseForm({ units, itemNames, today, defaultBoughtBy }: { uni
                       ))}
                     </Select>
                   </Field>
-                  <Field id={`${id}-r`} label={t("purchases.rate")}>
-                    <Input id={`${id}-r`} name="rate" type="number" inputMode="decimal" step="any" min="0" value={r.rate} onChange={(e) => set(r.key, { rate: e.target.value })} required />
+                  <Field id={`${id}-a`} label={t("purchases.totalPrice")}>
+                    <Input id={`${id}-a`} name="amount" type="number" inputMode="decimal" step="any" min="0" value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value })} required />
                   </Field>
                   <Button type="button" variant="ghost" size="sm" onClick={() => remove(r.key)} disabled={rows.length === 1} aria-label={t("purchases.removeLine", { n: i + 1 })}>
                     <Trash2 size={18} aria-hidden />
                   </Button>
                 </div>
-                <p className="mt-2 text-sm text-ink-muted">
-                  {t("purchases.amount")}: <span className="font-semibold text-ink">{amount != null ? formatINR(amount) : "—"}</span>
-                </p>
+                {perUnit != null && (
+                  <p className="mt-2 text-sm text-ink-muted">{t("purchases.perUnit", { rate: formatINR(perUnit), unit: unitLabel(r.unit) })}</p>
+                )}
                 {lineError && (
                   <p role="alert" className="mt-1 text-sm font-medium text-alert-700">
                     {lineError}
