@@ -8,12 +8,13 @@ import { formatDate, formatDateTime, formatINR, formatNumber, localText } from "
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { unitLabel } from "@/lib/units";
 import { departmentLabel } from "@/lib/department-label";
-import { isRecordDepartment } from "@/lib/transfer-rules";
-import { syncDepartmentDecisions } from "@/lib/transfers";
+import { allocationState, DEPARTMENTS, remaining } from "@/lib/transfer-rules";
+import { allocations } from "@/lib/transfers";
 import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { ActionForm } from "@/components/action-form";
-import { TransferStatusBadge } from "@/components/transfer-badges";
+import { AllocationBadge, TransferStatusBadge } from "@/components/transfer-badges";
+import { AllocateForm } from "@/components/transfer-forms";
 import { deletePurchaseAction } from "../actions";
 
 export async function generateMetadata() {
@@ -21,6 +22,7 @@ export async function generateMetadata() {
   return { title: t("detailTitle") };
 }
 
+/** One purchase: what was bought, and each line sent to departments (like a gate donation in Incoming stock). */
 export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
   const session = await requireUser();
   if (session.role === "BHANDAR_USER") notFound();
@@ -30,15 +32,16 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   // Deleted purchases can still be opened (from the audit log or a link), marked deleted.
   const p = await db.purchase.findFirst({ where: { id, deletedAt: undefined } });
   if (!p) notFound();
-  await syncDepartmentDecisions(session.clientId);
-  const transfers = await db.transfer.findMany({ where: { purchaseId: id }, orderBy: { purchaseLine: "asc" } });
+  const [alloc, transfers] = await Promise.all([allocations(session.clientId, [p.id]), db.transfer.findMany({ where: { purchaseId: id }, orderBy: { sentAt: "asc" } })]);
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   const num = (n: number) => formatNumber(n, { numerals });
   const inr = (n: number) => formatINR(n, { numerals });
-  const dept = departmentLabel(t, p.department, p.departmentOther);
-  const taken = !isRecordDepartment(p.department) && transfers.some((tr) => tr.status === "RECEIVED" || tr.status === "PARTIALLY_RECEIVED");
-  const canDelete = !p.deletedAt && session.role === "STORE_USER" && p.createdById === session.userId && !taken;
+  const isStore = session.role === "STORE_USER";
+  const canSend = isStore && !p.deletedAt;
+  const anySent = p.lines.some((_, i) => (alloc.get(`${p.id}:${i}`)?.allocated ?? 0) > 1e-9);
+  const canDelete = !p.deletedAt && isStore && p.createdById === session.userId && !anySent;
+  const departments = DEPARTMENTS.map((d) => ({ value: d, label: t(`departments.${d}`) }));
 
   const row = (label: string, value: React.ReactNode) => (
     <div>
@@ -53,8 +56,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         <ArrowLeft size={18} aria-hidden />
         {t("purchases.title")}
       </Link>
-      <PageHeader title={`${t("purchases.detailTitle")}: ${p.supplier}`} intro={dept} />
-      {sp.done === "saved" && <Notice>{isRecordDepartment(p.department) ? t("purchases.savedRecord") : t("purchases.saved")}</Notice>}
+      <PageHeader title={`${t("purchases.detailTitle")}, ${formatDate(p.date, { numerals })}`} intro={t("purchases.detailIntro")} />
+      {sp.done === "saved" && <Notice>{t("purchases.saved")}</Notice>}
+      {sp.done === "sent" && <Notice>{t("transfers.sent")}</Notice>}
+      {sp.done === "handed" && <Notice>{t("transfers.handedOver")}</Notice>}
       {p.deletedAt && (
         <Notice tone="alert">
           {t("purchases.deletedNotice", { by: p.deletedByName ?? "—", on: formatDateTime(p.deletedAt, { numerals }), reason: p.deleteReason ?? "—" })}
@@ -64,44 +69,52 @@ export default async function PurchasePage({ params, searchParams }: { params: P
       <Card>
         <dl className="grid gap-3 sm:grid-cols-2">
           {row(t("purchases.date"), formatDate(p.date, { numerals }))}
-          {row(t("purchases.department"), dept)}
-          {row(t("purchases.supplier"), p.supplier)}
-          {row(t("purchases.billNo"), p.billNo ?? "—")}
+          {row(t("purchases.boughtBy"), p.boughtBy)}
           {row(t("purchases.total"), inr(p.total))}
           {row(t("purchases.enteredBy"), `${p.createdByName}, ${formatDateTime(p.createdAt, { numerals })}`)}
           {p.remarks && row(t("purchases.remarks"), localText(p.remarks, locale))}
         </dl>
       </Card>
 
-      <Card className="space-y-3 p-0 sm:p-0">
-        <div className="px-4 pt-4 sm:px-6">
-          <CardTitle>{t("purchases.lines")}</CardTitle>
-        </div>
-        <DataTable
-          columns={["#", t("purchases.material"), t("purchases.qty"), t("purchases.rate"), t("purchases.amount"), t("transfers.statusLabel")]}
-          rows={p.lines.map((l, i) => {
-            const tr = transfers.find((x) => x.purchaseLine === i);
-            return {
-              key: String(i),
-              cells: [
-                num(i + 1),
-                tr ? (
-                  <Link key="m" href={`/transfers/${tr.id}`} className="font-medium text-primary-700 underline-offset-2 hover:underline">
-                    {l.material}
-                  </Link>
-                ) : (
-                  l.material
-                ),
-                <span key="q" className="whitespace-nowrap">{`${num(l.qty)} ${unitLabel(t, l.unit)}`}</span>,
-                <span key="r" className="whitespace-nowrap">{inr(l.rate)}</span>,
-                <span key="a" className="whitespace-nowrap font-semibold">{inr(l.amount)}</span>,
-                tr ? <TransferStatusBadge key="s" status={tr.status} /> : "—",
-              ],
-            };
-          })}
-          empty=""
-        />
-      </Card>
+      {p.lines.map((l, i) => {
+        const a = alloc.get(`${p.id}:${i}`);
+        const left = remaining(l.qty, a?.allocated ?? 0);
+        const unit = unitLabel(t, l.unit);
+        const lineTransfers = transfers.filter((tr) => tr.purchaseLine === i);
+        return (
+          <Card key={i} className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle>{`${num(i + 1)}. ${l.material}`}</CardTitle>
+                <p className="text-ink-muted">
+                  {t("purchases.lineSummary", { qty: num(l.qty), unit, rate: inr(l.rate), amount: inr(l.amount) })}
+                </p>
+                <p className="text-ink-muted">{t("incoming.lineSummary", { qty: num(l.qty), unit, sent: num(a?.allocated ?? 0), left: num(left) })}</p>
+              </div>
+              <AllocationBadge state={allocationState(l.qty, a?.allocated ?? 0)} />
+            </div>
+            {lineTransfers.length > 0 && (
+              <DataTable
+                columns={[t("transfers.sentOn"), t("transfers.department"), t("transfers.sentQty"), t("transfers.receivedQty"), t("transfers.statusLabel")]}
+                rows={lineTransfers.map((tr) => ({
+                  key: tr.id,
+                  cells: [
+                    <Link key="d" href={`/transfers/${tr.id}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
+                      {formatDate(tr.sentAt, { numerals })}
+                    </Link>,
+                    departmentLabel(t, tr.department, tr.departmentOther),
+                    `${num(tr.sentQty)} ${unit}`,
+                    tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—",
+                    <TransferStatusBadge key="s" status={tr.status} />,
+                  ],
+                }))}
+                empty=""
+              />
+            )}
+            {canSend && left > 0 && <AllocateForm source="purchase" gateEntryId={p.id} lineIndex={i} remaining={left} unitLabel={unit} departments={departments} />}
+          </Card>
+        );
+      })}
 
       {canDelete && (
         <Card className="space-y-3">

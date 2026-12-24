@@ -17,83 +17,83 @@ export function reportRange(first: string, period: ReportPeriod): ReportRange {
   return { months, start: dayToDate(`${months[0]}-01`), end };
 }
 
+export type SentTo = { department: string; departmentOther: string | null; qty: number; status: string };
+
 export type PurchaseRow = {
   day: string;
-  department: string;
-  departmentOther: string | null;
-  supplier: string;
-  billNo: string | null;
+  boughtBy: string;
   material: string;
   qty: number;
   unit: string;
   rate: number | null;
   amount: number;
+  /** Where it was sent (not refused), with the quantity. */
+  sentTo: SentTo[];
   /** purchase = the Purchases page; stockIn = a purchase line of the Stock in register (Akshay Bhandar). */
   source: "purchase" | "stockIn";
   link: string;
-  by: string;
 };
 
-/** Every purchase line in the range, oldest first. A department filter keeps one department (OTHER: all "other"). */
-export async function purchaseRows(clientId: string, range: ReportRange, locale: AppLocale, department: string | null): Promise<PurchaseRow[]> {
+/** Every purchase line in the range with where it was sent, oldest first. */
+export async function purchaseRows(clientId: string, range: ReportRange, locale: AppLocale): Promise<PurchaseRow[]> {
   const db = tenantDb(clientId);
   const dateWhere = { gte: range.start, lt: range.end };
-  const withStockIn = !department || department === "AKSHAY_BHANDAR";
   const [purchases, entries] = await Promise.all([
-    db.purchase.findMany({ where: { date: dateWhere, ...(department ? { department } : {}) }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
-    withStockIn ? db.entry.findMany({ where: { module: "purchase", date: dateWhere, status: { not: "REJECTED" } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }) : [],
+    db.purchase.findMany({ where: { date: dateWhere }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
+    db.entry.findMany({ where: { module: "purchase", date: dateWhere, status: { not: "REJECTED" } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
   ]);
+  const ids = purchases.map((p) => p.id);
+  const transfers = ids.length
+    ? await db.transfer.findMany({ where: { purchaseId: { in: ids }, status: { notIn: ["REJECTED", "FAILED"] } }, select: { purchaseId: true, purchaseLine: true, department: true, departmentOther: true, sentQty: true, status: true } })
+    : [];
   const rows: PurchaseRow[] = [];
   for (const p of purchases) {
-    for (const l of p.lines) {
+    p.lines.forEach((l, i) => {
       rows.push({
         day: dateToDay(p.date),
-        department: p.department,
-        departmentOther: p.departmentOther ?? null,
-        supplier: p.supplier,
-        billNo: p.billNo ?? null,
+        boughtBy: p.boughtBy,
         material: l.material,
         qty: l.qty,
         unit: l.unit,
         rate: l.rate,
         amount: l.amount,
+        sentTo: transfers
+          .filter((t) => t.purchaseId === p.id && t.purchaseLine === i)
+          .map((t) => ({ department: t.department, departmentOther: t.departmentOther ?? null, qty: t.sentQty, status: t.status })),
         source: "purchase",
         link: `/purchases/${p.id}`,
-        by: p.createdByName,
       });
-    }
+    });
   }
-  // Stock in register lines of kind "purchase" that did not come from the Purchases page (those are counted above).
+  // Stock in register lines of kind "purchase" typed there (those taken in from a purchase are counted above).
   const stockIn = entries.filter((e) => !(e.fields as { purchaseId?: string } | null)?.purchaseId);
   const itemIds = [...new Set(stockIn.flatMap((e) => e.lines.filter((l) => l.kind === "purchase" && l.itemId).map((l) => l.itemId!)))];
   const items = itemIds.length ? await db.item.findMany({ where: { id: { in: itemIds }, deletedAt: undefined } }) : [];
   const byId = new Map(items.map((i) => [i.id, i]));
   for (const e of stockIn) {
-    const f = (e.fields ?? {}) as { supplier?: string | null; billNo?: string | null };
     for (const l of e.lines) {
       if (l.kind !== "purchase" || !l.itemId || !l.inQty) continue;
       const item = byId.get(l.itemId);
       const rate = l.rate ?? null;
       rows.push({
         day: dateToDay(e.date),
-        department: "AKSHAY_BHANDAR",
-        departmentOther: null,
-        supplier: f.supplier?.trim() || "—",
-        billNo: f.billNo?.trim() || null,
+        boughtBy: e.createdByName,
         material: item ? localName(item, locale) : "—",
         qty: l.inQty,
         unit: item?.unit ?? "",
         rate,
         amount: l.amount ?? (rate != null ? Math.round(rate * l.inQty * 100) / 100 : 0),
+        sentTo: [{ department: "AKSHAY_BHANDAR", departmentOther: null, qty: l.inQty, status: "RECEIVED" }],
         source: "stockIn",
         link: `/registers/purchase/${e.id}`,
-        by: e.createdByName,
       });
     }
   }
   return rows.sort((a, b) => a.day.localeCompare(b.day));
 }
 
+/** Rupees of a purchase line that went to one department (its share of the quantity). */
+export const sentAmount = (r: { qty: number; amount: number }, qty: number) => (r.qty > 0 ? Math.round((r.amount * qty * 100) / r.qty) / 100 : 0);
 /** Department key for grouping: OTHER is split by the name typed for it. */
 export const deptKey = (r: { department: string; departmentOther: string | null }) => (r.department === "OTHER" ? `OTHER:${r.departmentOther ?? ""}` : r.department);
 
@@ -105,7 +105,7 @@ export type DonationRow = {
   qty: number;
   unit: string;
   /** Where it was sent: department keys with the quantity (not rejected). */
-  sentTo: { department: string; departmentOther: string | null; qty: number; status: string }[];
+  sentTo: SentTo[];
   source: "gate" | "stockIn";
   link: string;
 };

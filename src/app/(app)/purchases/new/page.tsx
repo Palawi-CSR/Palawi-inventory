@@ -7,7 +7,6 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames } from "@/lib/ui-data";
 import { UNITS } from "@/lib/modules";
 import { unitLabel } from "@/lib/units";
-import { DEPARTMENTS } from "@/lib/transfer-rules";
 import { canRecordPurchase } from "@/lib/purchases";
 import { PageHeader } from "@/components/ui/card";
 import { PurchaseForm } from "../purchase-form";
@@ -27,10 +26,10 @@ export default async function NewPurchasePage() {
     <div className="space-y-6">
       <PageHeader title={t("purchases.newTitle")} intro={t("purchases.newIntro")} />
       <PurchaseForm
-        departments={DEPARTMENTS.map((d) => ({ value: d, label: t(`departments.${d}`) }))}
         units={UNITS.map((u) => ({ value: u, label: unitLabel(t, u) }))}
         itemNames={names}
         today={todayIST()}
+        defaultBoughtBy={session.name}
       />
     </div>
   );

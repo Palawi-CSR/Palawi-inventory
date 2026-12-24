@@ -847,7 +847,7 @@
   },
   "incoming": {
     "title": "Incoming stock",
-    "intro": "Materials received at the gate, from the Gate Register app. Send each one to the department that will use it.",
+    "intro": "Materials donated at the gate (Gate Register) and things bought (Purchases). Send each to a department.",
     "notConnected": "The Gate Register is not connected for this organisation.",
     "readFailed": "The Gate Register could not be reached just now. Please try again in a minute.",
     "filter": "Show",
@@ -985,16 +985,12 @@
   },
   "purchases": {
     "title": "Purchases",
-    "intro": "Things bought for each department. (What visitors donate comes from the Gate Register.)",
+    "intro": "Things bought, with the date and who bought them. They wait in Incoming stock and are sent to departments from there, like donations.",
     "new": "New purchase",
     "newTitle": "New purchase",
-    "newIntro": "Write what was bought, for which department, from whom and at what rate. Everything is checked before saving.",
+    "newIntro": "Write the date, who bought, and each thing with its quantity and rate. Send it to departments afterwards from Incoming stock.",
     "detailTitle": "Purchase",
     "date": "Date of purchase",
-    "department": "Bought for (department)",
-    "supplier": "Bought from (shop / supplier)",
-    "supplierHint": "Name of the shop or person.",
-    "billNo": "Bill no.",
     "lines": "Things bought",
     "linesHint": "One line for each thing. The amount is worked out from quantity × rate.",
     "material": "Thing bought",
@@ -1007,17 +1003,13 @@
     "removeLine": "Remove line {n}",
     "remarks": "Remarks",
     "save": "Save purchase",
-    "saved": "Purchase saved and sent to the department.",
-    "savedRecord": "Purchase saved. This department has no login yet, so it is recorded here as received.",
-    "goesToBhandar": "Akshay Bhandar will accept it into its stock.",
-    "goesToApp": "It goes as a request to {app}; they approve it in their application.",
-    "goesToRecord": "This department has no login yet. It is recorded here as received.",
+    "saved": "Purchase saved. It is in Incoming stock; send each thing to a department below or from there.",
     "empty": "No purchases this month.",
     "monthTotal": "Total this month",
     "enteredBy": "Entered by",
     "countLine": "{count} purchases",
     "deleteTitle": "Delete this purchase",
-    "deleteIntro": "Entered by mistake? Delete it and enter it again. This is possible only until the department takes it in.",
+    "deleteIntro": "Entered by mistake? Delete it and enter it again. This is possible only until something from it is sent to a department.",
     "delete": "Delete purchase",
     "deletedNotice": "Deleted by {by} on {on}. Reason: {reason}",
     "materialRequired": "Write what was bought on every line.",
@@ -1029,7 +1021,11 @@
     "fixErrors": "Please correct the marked boxes.",
     "notFound": "Purchase not found.",
     "onlyCreator": "Only the person who entered this purchase can delete it.",
-    "alreadyTaken": "The department has already taken this in, so it cannot be deleted."
+    "detailIntro": "Send each thing to a department, all at once or in parts.",
+    "boughtBy": "Bought by",
+    "boughtByHint": "Name of the person who did the buying.",
+    "lineSummary": "Bought {qty} {unit} at {rate} = {amount}",
+    "alreadySent": "Something from this purchase has already been sent to a department, so it cannot be deleted."
   },
   "reports": {
     "title": "Reports",
@@ -1052,7 +1048,6 @@
     "noPurchases": "No purchases in this period.",
     "noDonations": "No donations in this period.",
     "departmentWise": "Department-wise purchases",
-    "bills": "Bills",
     "grandTotal": "Grand total",
     "subtotal": "Total",
     "stockInRegister": "Stock in",
@@ -1067,6 +1062,7 @@
     "material": "Material",
     "date": "Date",
     "qty": "Quantity",
-    "supplier": "Supplier"
+    "purchaseSummary": "Bought in this period: {amount} ({lines} things). Below: how much went to each department.",
+    "nothingForDepartment": "Nothing bought in this period has been sent to this department."
   }
 }

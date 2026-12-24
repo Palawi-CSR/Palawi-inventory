@@ -22,13 +22,10 @@ export async function createPurchaseAction(_prev: ActionState, fd: FormData): Pr
     .filter((l) => l.material || l.qty || l.rate)
     .map((l) => ({ material: l.material, qty: num(l.qty), unit: l.unit, rate: num(l.rate) }));
   const values: Record<string, string> = {};
-  for (const k of ["date", "department", "departmentOther", "supplier", "billNo", "remarks"]) values[k] = text(fd, k);
+  for (const k of ["date", "boughtBy", "remarks"]) values[k] = text(fd, k);
   const r = await createPurchase(session, {
     date: text(fd, "date"),
-    department: text(fd, "department"),
-    departmentOther: text(fd, "departmentOther") || null,
-    supplier: text(fd, "supplier"),
-    billNo: text(fd, "billNo") || null,
+    boughtBy: text(fd, "boughtBy"),
     remarks: text(fd, "remarks") || null,
     lines,
     today: todayIST(),
