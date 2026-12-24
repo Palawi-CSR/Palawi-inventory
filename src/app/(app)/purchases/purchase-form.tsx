@@ -18,7 +18,20 @@ type Row = { key: number; material: string; qty: string; unit: string; amount: s
 const toNum = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(/,/g, "")));
 
 /** A purchase: the day, who bought, and each thing bought with its quantity and the total price paid. Sent to departments later. */
-export function PurchaseForm({ units, itemNames, today, defaultBoughtBy }: { units: Option[]; itemNames: string[]; today: string; defaultBoughtBy: string }) {
+export function PurchaseForm({
+  units,
+  itemNames,
+  itemUnits,
+  today,
+  defaultBoughtBy,
+}: {
+  units: Option[];
+  itemNames: string[];
+  /** Lower-case item name (Marathi or English) → its stock unit. */
+  itemUnits: Record<string, string>;
+  today: string;
+  defaultBoughtBy: string;
+}) {
   const t = useTranslations();
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<ActionState, FormData>(createPurchaseAction, { ok: false });
@@ -78,7 +91,11 @@ export function PurchaseForm({ units, itemNames, today, defaultBoughtBy }: { uni
               <li key={r.key} className="rounded-xl border border-primary-100 p-3">
                 <div className="grid gap-3 sm:grid-cols-[minmax(10rem,2fr)_7rem_8rem_9rem_auto] sm:items-end">
                   <Field id={`${id}-m`} label={`${i + 1}. ${t("purchases.material")}`}>
-                    <Input id={`${id}-m`} name="material" list="p-items" maxLength={200} value={r.material} onChange={(e) => set(r.key, { material: e.target.value })} required voice />
+                    <Input id={`${id}-m`} name="material" list="p-items" maxLength={200} value={r.material} onChange={(e) => {
+                        // A known item brings its own unit (e.g. कोबी → नग); the unit can still be changed after.
+                        const known = itemUnits[e.target.value.trim().toLowerCase()];
+                        set(r.key, known ? { material: e.target.value, unit: known } : { material: e.target.value });
+                      }} required voice />
                   </Field>
                   <Field id={`${id}-q`} label={t("purchases.qty")}>
                     <Input id={`${id}-q`} name="qty" type="number" inputMode="decimal" step="any" min="0" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} required />
