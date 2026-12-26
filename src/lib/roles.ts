@@ -38,5 +38,11 @@ export function canReceiveFor(role: Role, department: string): boolean {
   return department === "AKSHAY_BHANDAR" ? role === "BHANDAR_USER" : role === "STORE_USER";
 }
 
+/**
+ * Who works the central inventory: records purchases and sends incoming material (gate donations, purchases) to
+ * departments. The store user and the admin both do (departments without a login are kept here by either).
+ */
+export const handlesInventory = (role: Role) => role === "STORE_USER" || role === "ADMIN";
+
 /** Who records in the Akshay Bhandar registers, Sahbhojan and gas cylinders. */
 export const recordsBhandar = (role: Role) => role === "STORE_USER" || role === "BHANDAR_USER";

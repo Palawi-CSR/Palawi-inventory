@@ -382,7 +382,9 @@
       "supplier": "Supplier / donor",
       "reason": "Reason for adjustment",
       "milkQty": "Milk ordered (litres)",
-      "dairyName": "Dairy / milkman"
+      "dairyName": "Dairy / milkman",
+      "meal": "Meal",
+      "menu": "Menu (what was cooked)"
     },
     "otherItem": "Other (not in the list)",
     "notInListOut": "Item not in the list? Record it in Stock in first.",
@@ -396,7 +398,11 @@
     "availableSameday": "{qty} is in stock. That is used first.",
     "deleteShort": "This entry cannot be deleted: what it added to stock has already been used.",
     "shortageDelete": "{item}: without this entry the stock would be {available}",
-    "totalPrice": "Total price (₹)"
+    "totalPrice": "Total price (₹)",
+    "usedQty": "Used",
+    "mealIntro": "Choose the meal, write what was cooked, and add every item used for it with the quantity. The items are taken out of stock when you save.",
+    "mealButtons": "Record a meal (one entry for each meal):",
+    "mealDoneToday": "recorded today"
   },
   "stock": {
     "title": "Stock balances",
@@ -1067,5 +1073,12 @@
     "qty": "Quantity",
     "purchaseSummary": "Bought in this period: {amount} ({lines} things). Below: how much went to each department.",
     "nothingForDepartment": "Nothing bought in this period has been sent to this department."
+  },
+  "search": {
+    "item": "Search item (type or speak)",
+    "go": "Search",
+    "clear": "Clear search",
+    "noMatch": "No item matches this name. Check the spelling or choose from the list.",
+    "noMatchFor": "No item matches “{q}”."
   }
 }

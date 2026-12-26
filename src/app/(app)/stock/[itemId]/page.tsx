@@ -12,8 +12,7 @@ import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { Pager, pageParam, paging } from "@/components/pager";
-import { validMonth } from "@/lib/ui-data";
-import { dateToDay } from "@/lib/entries";
+import { monthRange, validMonth } from "@/lib/ui-data";
 
 const PAGE_SIZE = 50;
 import { unitLabel } from "@/lib/units";
@@ -28,18 +27,22 @@ export default async function ItemLedgerPage({ params, searchParams }: { params:
   if (!item) notFound();
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
-  const moves = await db.stockMovement.findMany({
-    where: { itemId, ...(session.institutionId ? { institutionId: session.institutionId } : {}), status: "APPROVED" },
-    orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-  });
-  let running = 0;
+  // Only the month is read: the stock before it comes as one total (opening), so the page does not grow with years
+  // of history. The running balance starts from that opening.
+  const { start, end } = monthRange(month);
+  const where = { itemId, ...(session.institutionId ? { institutionId: session.institutionId } : {}), status: "APPROVED" as const };
+  const [before, moves] = await Promise.all([
+    db.stockMovement.groupBy({ by: ["direction"], where: { ...where, date: { lt: start } }, _sum: { qty: true } }),
+    db.stockMovement.findMany({ where: { ...where, date: { gte: start, lt: end } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
+  ]);
+  let running = round(before.reduce((s, b) => s + (b.direction === "IN" ? 1 : -1) * (b._sum.qty ?? 0), 0));
   const rows = moves.map((m) => {
     running = round(running + (m.direction === "IN" ? m.qty : -m.qty));
     return { m, balance: running };
   });
   const n = (v: number) => formatNumber(v, { numerals });
-  // The running balance runs over all history; the table shows one month, newest first, a page at a time.
-  const inMonth = rows.filter(({ m }) => dateToDay(m.date).slice(0, 7) === month).reverse();
+  // The table shows the month, newest first, a page at a time.
+  const inMonth = rows.reverse();
   const pg = paging(inMonth.length, pageParam(sp.page), PAGE_SIZE);
   const shown = inMonth.slice(pg.skip, pg.skip + pg.take);
 

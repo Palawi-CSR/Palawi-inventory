@@ -8,6 +8,7 @@ import { formatDate, formatINR, formatNumber, localText, type AppLocale, type Nu
 import { round } from "./stock";
 import type { Session } from "./session-token";
 import { unitLabel } from "./units";
+import { mealParts } from "./meals";
 
 export type Report = { title: string; columns: string[]; rows: string[][] };
 
@@ -29,16 +30,6 @@ export async function registerReport(session: Session, module: ModuleKey, month:
   };
   const title = t(`modules.${module}`);
 
-  if (module === "meals") {
-    return {
-      title,
-      columns: [t("entries.date"), t("entries.childCount"), ...cfg.header.map((f) => t(`entries.fields.${f.name}`)), t("entries.remarks"), t("entries.createdBy")],
-      rows: entries.map((e) => {
-        const f = (e.fields ?? {}) as Record<string, unknown>;
-        return [d(e.date), n(e.childCount), ...cfg.header.map((h) => localText(String(f[h.name] ?? ""), locale)), localText(e.remarks, locale), e.createdByName];
-      }),
-    };
-  }
   if (module === "milk") {
     // Date-wise milk ordered, with the month total as the last row.
     let qty = 0;
@@ -110,10 +101,18 @@ export async function registerReport(session: Session, module: ModuleKey, month:
     t("entries.createdBy"),
   ];
   const rows: string[][] = [];
+  const headerValue = (h: (typeof cfg.header)[number], v: unknown) =>
+    v == null || v === "" ? "" : h.type === "select" ? t(`${h.optionPrefix ?? "expenseCategories"}.${v}`) : localText(String(v), locale);
   for (const e of entries) {
     const f = (e.fields ?? {}) as Record<string, unknown>;
-    const headVals = [cfg.childCount ? n(e.childCount) : null, ...cfg.header.filter((h) => !h.adminOnly).map((h) => localText(String(f[h.name] ?? ""), locale))].filter((v) => v !== null) as string[];
+    const headVals = [cfg.childCount ? n(e.childCount) : null, ...cfg.header.filter((h) => !h.adminOnly).map((h) => headerValue(h, f[h.name]))].filter((v) => v !== null) as string[];
     applyOthersBefore(e.date, e.createdAt);
+    // Meal Register entries from before items were recorded: one day with up to four menus and no items.
+    if (module === "meals" && e.lines.length === 0) {
+      const blanks = Array<string>(columns.length - 2 - headVals.length).fill("");
+      for (const p of mealParts(f)) rows.push([d(e.date), n(e.childCount), p.meal ? t(`entries.fields.${p.meal}`) : "", localText(p.menu, locale), ...blanks, e.createdByName]);
+      continue;
+    }
     for (const l of e.lines) {
       const open = l.itemId ? running.get(l.itemId) ?? 0 : 0;
       const bal = round(open - (l.outQty ?? 0));

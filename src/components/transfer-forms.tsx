@@ -10,6 +10,8 @@ import { Button } from "./ui/button";
 import { Notice } from "./ui/card";
 import { Field, Input, Select } from "./ui/form";
 import { useErrorText } from "./use-error-text";
+import { ItemSearchBox } from "./item-search-box";
+import { matchesSearch } from "@/lib/search";
 
 type Option = { value: string; label: string };
 
@@ -94,7 +96,7 @@ export function ReceiveForm({
   unit: string;
   unitLabel: string;
   /** Only for Akshay Bhandar: stock items to take it in as, with the unit each is kept in. */
-  items?: (Option & { unit: string; unitLabel: string })[];
+  items?: (Option & { altName?: string; unit: string; unitLabel: string })[];
   suggestedItemId?: string | null;
   categories?: Option[];
 
@@ -103,6 +105,7 @@ export function ReceiveForm({
   const errorText = useErrorText();
   const [state, action, pending] = useActionState<ActionState, FormData>(receiveAction, { ok: false });
   const [itemId, setItemId] = useState(suggestedItemId ?? "");
+  const [search, setSearch] = useState("");
   // Sent in kg but kept in nag (or similar): the app cannot convert, so the person says how much it is in stock.
   const chosen = items?.find((i) => i.value === itemId);
   const askStock = !!chosen && !canConvert(unit, chosen.unit);
@@ -116,11 +119,20 @@ export function ReceiveForm({
       )}
       {items && (
         <Field id={`rc-${id}-i`} label={t("transfers.stockItem")} hint={t("transfers.stockItemHint")}>
+          <ItemSearchBox
+            id={`rc-${id}-s`}
+            value={search}
+            onChange={(q) => {
+              setSearch(q);
+              const hits = items.filter((i) => matchesSearch(q, [i.label, i.altName]));
+              if (q.trim() && hits.length === 1) setItemId(hits[0].value);
+            }}
+          />
           <Select id={`rc-${id}-i`} name="itemId" required value={itemId} onChange={(e) => setItemId(e.target.value)}>
             <option value="" disabled>
               {t("common.choose")}
             </option>
-            {items.map((i) => (
+            {items.filter((i) => i.value === itemId || matchesSearch(search, [i.label, i.altName])).map((i) => (
               <option key={i.value} value={i.value}>
                 {i.label}
               </option>

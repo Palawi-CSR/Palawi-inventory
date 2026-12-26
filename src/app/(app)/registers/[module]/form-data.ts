@@ -4,6 +4,7 @@ import { getBalances } from "@/lib/entries";
 import { loadItemOptions } from "@/lib/ui-data";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import type { AppLocale } from "@/lib/format";
+import { mealParts } from "@/lib/meals";
 
 /** Items, usable stock per item and (for meals) past menus offered as suggestions. */
 export async function loadFormData(db: TenantDb, module: ModuleKey, institutionId: string | null, locale: AppLocale, excludeEntryId?: string) {
@@ -18,7 +19,8 @@ export async function loadFormData(db: TenantDb, module: ModuleKey, institutionI
   if (module === "meals") {
     const recent = await db.entry.findMany({ where: { module: "meals" }, orderBy: { date: "desc" }, take: 60, select: { fields: true } });
     const set = new Set<string>();
-    for (const r of recent) for (const v of Object.values((r.fields ?? {}) as Record<string, unknown>)) if (typeof v === "string" && v) set.add(v);
+    // Past menus (new entries' menu text and the four menus of older ones), offered as suggestions.
+    for (const r of recent) for (const p of mealParts(r.fields)) if (p.menu) set.add(p.menu);
     suggestions = [...set].slice(0, 50);
   }
   return { items, available, suggestions };

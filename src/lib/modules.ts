@@ -22,9 +22,9 @@ export type ModuleKey = (typeof MODULE_KEYS)[number];
 /**
  * How a register's lines move stock:
  * - sameday: bought and used the same day (IN + OUT of the same qty)               — vegetables, fruit
- * - out:     taken from stock (OUT consumption or distribution, see `outType`)     — grain, personal items, cleaning
+ * - out:     taken from stock (OUT consumption or distribution, see `outType`)     — grain, meals, personal items, cleaning
  * - kind:    each line picks a kind (purchase, issue, return, damage, ...)         — stock in, utensils, adjustment
- * - none:    no item lines                                                          — meals, expenses
+ * - none:    no item lines                                                          — milk, expenses
  * Stock only comes in through the Stock in register (or a donation at the gate).
  */
 export type LineMode = "sameday" | "out" | "kind" | "none";
@@ -37,6 +37,8 @@ export type HeaderField = {
   options?: readonly string[];
   /** Only an admin can set it (e.g. medical officer verification). */
   adminOnly?: boolean;
+  /** Translation namespace of a select's options. Default expenseCategories. */
+  optionPrefix?: string;
 };
 export type LineExtra = "source" | "donorName" | "rate" | "acknowledged" | "note" | "expiryDate";
 
@@ -102,6 +104,10 @@ export const OTHER = "OTHER";
  */
 export const MILK_ITEM_CODE = "MILK";
 export const EXPENSE_CATEGORIES = ["SERVICE", "PURCHASE", "MAINTENANCE", "UTILITY", "MEDICAL", "OTHER"] as const;
+/** The four meals of the day; each is its own Meal Register entry with the items used for it. */
+export const MEALS = ["breakfast", "lunch", "snack", "dinner"] as const;
+/** Food the kitchen cooks with (what a meal can take from stock). */
+const FOOD = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "PROVISIONS", "VEGETABLE", "FRUIT"] as const;
 
 const PROVISIONS = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS"] as const;
 // The store user records; the admin views, approves, rejects and unlocks (stock adjustments are the admin's own).
@@ -122,16 +128,18 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     createRoles: BHANDAR,
     listed: true,
   },
+  // One entry per meal: which meal, what was cooked, and the items used for it (taken out of stock).
+  // Entries saved before this (one per day with four menus, no items) are still shown as they were.
   meals: {
     key: "meals",
-    categories: [],
-    lineMode: "none",
+    categories: FOOD,
+    lineMode: "out",
+    outType: "consumption",
+    qtyLabel: "entries.usedQty",
     childCount: true,
     header: [
-      { name: "breakfast", type: "textarea" },
-      { name: "lunch", type: "textarea" },
-      { name: "snack", type: "textarea" },
-      { name: "dinner", type: "textarea" },
+      { name: "meal", type: "select", options: MEALS, required: true, optionPrefix: "entries.fields" },
+      { name: "menu", type: "textarea", required: true },
     ],
     lineExtras: [],
     createRoles: BHANDAR,

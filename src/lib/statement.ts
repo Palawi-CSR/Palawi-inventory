@@ -6,7 +6,7 @@ import { monthRange } from "./ui-data";
 
 const DAILY = new Set(["VEGETABLE", "FRUIT"]);
 
-export type StatementRow = { id: string; name: string; unit: string; category: string; opening: number; received: number; consumed: number; closing: number };
+export type StatementRow = { id: string; name: string; altName: string; unit: string; category: string; opening: number; received: number; consumed: number; closing: number };
 
 /** Monthly stock statement per item from approved ledger rows: opening, received, consumed, closing. */
 export async function monthlyStatement(db: TenantDb, institutionId: string, month: string, locale: AppLocale): Promise<StatementRow[]> {
@@ -22,7 +22,7 @@ export async function monthlyStatement(db: TenantDb, institutionId: string, mont
       const opening = round(sum(before, i.id, "IN") - sum(before, i.id, "OUT"));
       const received = round(sum(during, i.id, "IN"));
       const consumed = round(sum(during, i.id, "OUT"));
-      return { id: i.id, name: localName(i, locale), unit: i.unit, category: i.category, opening, received, consumed, closing: round(opening + received - consumed) };
+      return { id: i.id, name: localName(i, locale), altName: localName(i, locale === "mr" ? "en" : "mr"), unit: i.unit, category: i.category, opening, received, consumed, closing: round(opening + received - consumed) };
     })
     // Vegetables and fruit bought and used the same day are left out; ones kept in stock (e.g. from the gate) are shown.
     .filter((r) => (DAILY.has(r.category) ? r.opening || r.closing : r.opening || r.received || r.consumed));

@@ -2,7 +2,8 @@ import "server-only";
 import type { TenantDb } from "./tenant";
 import { localName, type AppLocale } from "./format";
 
-export type ItemOption = { id: string; name: string; unit: string; category: string; group: string | null; reorderLevel: number | null };
+/** `altName` is the name in the other language, so searching finds an item by its Marathi or English name. */
+export type ItemOption = { id: string; name: string; altName: string; unit: string; category: string; group: string | null; reorderLevel: number | null };
 
 /** Active items of the given categories, localised and sorted for pickers. */
 export async function loadItemOptions(db: TenantDb, categories: readonly string[], locale: AppLocale): Promise<ItemOption[]> {
@@ -14,6 +15,7 @@ export async function loadItemOptions(db: TenantDb, categories: readonly string[
   return items.map((i) => ({
     id: i.id,
     name: localName(i, locale),
+    altName: localName(i, locale === "mr" ? "en" : "mr"),
     unit: i.unit,
     category: i.category,
     group: i.group,

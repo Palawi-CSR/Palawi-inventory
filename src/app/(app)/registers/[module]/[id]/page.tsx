@@ -17,6 +17,7 @@ import { ActionForm } from "@/components/action-form";
 import { adminFieldsAction, deleteEntryAction } from "../../actions";
 import { AdminFieldsForm } from "./admin-fields-form";
 import { unitLabel } from "@/lib/units";
+import { mealParts } from "@/lib/meals";
 
 export default async function EntryPage({
   params,
@@ -39,6 +40,7 @@ export default async function EntryPage({
   const n = (v: number | null | undefined) => (v == null ? "—" : formatNumber(v, { numerals }));
   const fields = (entry.fields ?? {}) as Record<string, string | number | null>;
   const isAdmin = session.role === "ADMIN";
+  const oldMeals = module === "meals" && !fields.meal ? mealParts(fields) : [];
   const editable = canEdit(session, entry);
   const hidden = { id: entry.id, module, back: `/registers/${module}/${entry.id}` };
 
@@ -76,14 +78,21 @@ export default async function EntryPage({
               <dd className="font-medium">{n(entry.childCount)}</dd>
             </div>
           )}
-          {cfg.header.map((f) => (
+          {/* Meal Register entries from before (one day, up to four menus, no items). */}
+          {oldMeals.map((p) => (
+            <div key={p.meal ?? p.menu} className="sm:col-span-2">
+              <dt className="text-sm text-ink-muted">{p.meal ? t(`entries.fields.${p.meal}`) : t("entries.fields.menu")}</dt>
+              <dd className="font-medium">{localText(p.menu, locale)}</dd>
+            </div>
+          ))}
+          {(oldMeals.length ? [] : cfg.header).map((f) => (
             <div key={f.name} className={f.type === "textarea" ? "sm:col-span-2" : undefined}>
               <dt className="text-sm text-ink-muted">{t(`entries.fields.${f.name}`)}</dt>
               <dd className="font-medium">
                 {fields[f.name] == null || fields[f.name] === ""
                   ? "—"
                   : f.type === "select"
-                    ? t(`expenseCategories.${fields[f.name]}`)
+                    ? t(`${f.optionPrefix ?? "expenseCategories"}.${fields[f.name]}`)
                     : f.name === "total" || f.name === "perHeadRate"
                       ? formatINR(Number(fields[f.name]), { numerals })
                       : f.name === "milkQty"

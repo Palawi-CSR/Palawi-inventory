@@ -15,7 +15,7 @@ import { ReceiveForm } from "@/components/transfer-forms";
 import { rejectAction, resendAction, withdrawAction } from "../actions";
 import { decidedInApp, syncDepartmentDecisions } from "@/lib/transfers";
 
-import { canReceiveFor } from "@/lib/roles";
+import { canReceiveFor, handlesInventory } from "@/lib/roles";
 import { isMilkName, milkItemId } from "@/lib/milk";
 import { isRecordDepartment, normalizeUnit } from "@/lib/transfer-rules";
 import { departmentLabel } from "@/lib/department-label";
@@ -44,12 +44,13 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const inApp = await decidedInApp(session.clientId, tr.department);
   const waitingInApp = inApp && tr.status === "TRANSFERRED";
   const open = tr.status === "TRANSFERRED" && canReceiveFor(session.role, tr.department) && !inApp;
-  const isStore = session.role === "STORE_USER";
+  // Resend / take back a request: whoever works the central inventory (store user or admin).
+  const isStore = handlesInventory(session.role);
   const appName = t(`departments.${tr.department}`);
   const forStock = tr.department === "AKSHAY_BHANDAR";
 
   // Akshay Bhandar: the stock items it could go in as, with a guess (same name, or what this material became last time).
-  let items: { value: string; label: string; unit: string; unitLabel: string }[] | undefined;
+  let items: { value: string; label: string; altName: string; unit: string; unitLabel: string }[] | undefined;
   let suggested: string | null = null;
   if (open && forStock) {
     // Milk from the gate goes into the milk stock item; make sure there is one to pick.
@@ -58,7 +59,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
       db.item.findMany({ where: { active: true }, orderBy: [{ category: "asc" }, { code: "asc" }] }),
       db.transfer.findFirst({ where: { material: tr.material, itemId: { not: null } }, orderBy: { receivedAt: "desc" }, select: { itemId: true } }),
     ]);
-    items = all.map((i) => ({ value: i.id, label: `${localName(i, locale)} (${unitLabel(t, i.unit)})`, unit: i.unit, unitLabel: unitLabel(t, i.unit) }));
+    items = all.map((i) => ({ value: i.id, label: `${localName(i, locale)} (${unitLabel(t, i.unit)})`, altName: localName(i, locale === "mr" ? "en" : "mr"), unit: i.unit, unitLabel: unitLabel(t, i.unit) }));
     const name = tr.material.trim().toLowerCase();
     suggested =
       milkId ??

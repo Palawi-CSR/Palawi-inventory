@@ -7,6 +7,7 @@ import { todayIST } from "./entry-form";
 import { dateToDay, dayToDate } from "./entries";
 import { round } from "./stock";
 import type { AppLocale } from "./format";
+import { mealsRecorded } from "./meals";
 
 const DAY = 86400000;
 const DAILY_REGISTERS = ["grain", "meals", "milk", "vegetables", "fruit"] as const;
@@ -30,9 +31,8 @@ export async function dashboardData(db: TenantDb, session: Session, locale: AppL
     db.visit.count({ where: { ...inst, date: todayDate } }),
   ]);
 
-  const mealToday = todayEntries.find((e) => e.module === "meals");
-  const mealFields = (mealToday?.fields ?? {}) as Record<string, unknown>;
-  const mealsCount = ["breakfast", "lunch", "snack", "dinner"].filter((k) => mealFields[k]).length;
+  // Each meal is its own entry now (older entries held all four menus of the day).
+  const mealsCount = mealsRecorded(todayEntries.filter((e) => e.module === "meals")).size;
   const filledToday = new Set(todayEntries.map((e) => e.module));
   const missingToday = DAILY_REGISTERS.filter((m) => !filledToday.has(m));
   const lowStock = stock.filter((s) => s.status !== "ok");
