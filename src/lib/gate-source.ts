@@ -55,11 +55,18 @@ function toEntry(d: Document): GateEntry {
   };
 }
 
-/** Gate entries with materials whose gate date falls in a YYYY-MM month, newest first. */
+/**
+ * Gate entries with materials whose gate date falls in a YYYY-MM month, newest first.
+ * The gate date is text, so it cannot use an index; instead only entries saved from a month before that month
+ * onwards are read (by `_id`, which is indexed and holds the time saved). An entry is saved on or after the day of
+ * the visit (or entered late), never weeks before it, so none is missed, and the register is not read in full.
+ */
 export async function gateEntriesForMonth(month: string): Promise<GateEntry[]> {
   const col = await gateCollection();
+  const [y, m] = month.split("-").map(Number);
+  const savedFrom = ObjectId.createFromTime(Math.floor(Date.UTC(y, m - 1, 1) / 1000) - 31 * 86400);
   const docs = await col
-    .find({ ...HAS_MATERIALS, date: { $regex: gateMonthPattern(month), $options: "i" } }, { projection: PROJECTION })
+    .find({ _id: { $gte: savedFrom }, ...HAS_MATERIALS, date: { $regex: gateMonthPattern(month), $options: "i" } }, { projection: PROJECTION })
     .sort({ _id: -1 })
     .limit(1000)
     .toArray();
@@ -79,6 +86,7 @@ export async function gateEntriesAfter(lastId: string | null, limit = 50): Promi
   const docs =
     lastId && ObjectId.isValid(lastId)
       ? await col.find({ ...HAS_MATERIALS, _id: { $gt: new ObjectId(lastId) } }, { projection: PROJECTION }).sort({ _id: 1 }).limit(limit).toArray()
-      : (await col.find(HAS_MATERIALS, { projection: PROJECTION }).sort({ _id: -1 }).limit(limit).toArray()).reverse();
+      : // First run: only the last 30 days' entries (by `_id`), so the whole register is not read.
+        (await col.find({ _id: { $gte: ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 30 * 86400) }, ...HAS_MATERIALS }, { projection: PROJECTION }).sort({ _id: -1 }).limit(limit).toArray()).reverse();
   return docs.map(toEntry).filter((e) => e.lines.length > 0);
 }

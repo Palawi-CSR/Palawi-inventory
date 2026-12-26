@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/card";
 import { EntryForm, type EntryInitial } from "@/components/entry-form";
 import { saveEntry } from "../../../actions";
 import { loadFormData } from "../../form-data";
+import { oldMenuText } from "@/lib/meals";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
@@ -27,6 +28,8 @@ export default async function EditEntryPage({ params }: { params: Promise<{ modu
   const cfg = MODULES[module];
 
   const fields = Object.fromEntries(Object.entries((entry.fields ?? {}) as Record<string, unknown>).map(([k, v]) => [k, str(v)]));
+  // A Meal Register entry from before (four menus in one day): its menus start the menu box; pick the meal and items.
+  if (module === "meals" && !fields.meal) fields.menu = oldMenuText(entry.fields);
   const initial: EntryInitial = {
     date: dateToDay(entry.date),
     childCount: str(entry.childCount),

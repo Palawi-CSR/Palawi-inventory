@@ -40,8 +40,8 @@ test("kind registers map each kind to a direction and ledger type", () => {
   assert.equal(linesToMovements("purchase", [{ itemId: "x", kind: "opening", inQty: 10 }])[0].type, "opening");
 });
 
-test("meals and expenses never move stock; lines without an item are ignored", () => {
-  assert.deepEqual(linesToMovements("meals", [{ itemId: "x", inQty: 1 }]), []);
+test("milk and expenses never move stock through lines; lines without an item are ignored", () => {
+  assert.deepEqual(linesToMovements("expenses", [{ itemId: "x", inQty: 1 }]), []);
   assert.deepEqual(linesToMovements("grain", [{ itemId: "", inQty: 1 }]), []);
 });
 

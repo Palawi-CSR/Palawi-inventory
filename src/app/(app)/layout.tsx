@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { after } from "next/server";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
@@ -22,14 +23,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const isBhandar = session.role === "BHANDAR_USER";
   const hasGate = await gateEnabled(session.clientId);
   if (hasGate && !isBhandar) {
-    await syncGateArrivals(session.clientId);
-    // Approvals and rejections made in the SRP / MedTrack / School applications.
-    await syncDepartmentDecisions(session.clientId);
+    // New gate arrivals, and approvals / rejections made in the SRP / MedTrack / School applications: checked after
+    // the page has been sent, so no page waits on the other databases (the next page shows what they found).
+    const clientId = session.clientId;
+    after(async () => {
+      await Promise.all([syncGateArrivals(clientId), syncDepartmentDecisions(clientId)]);
+    });
   }
   const [client, institution, unread, waiting] = await Promise.all([
     prisma.client.findUnique({ where: { id: session.clientId } }),
     session.institutionId ? db.institution.findFirst({ where: { id: session.institutionId } }) : null,
-    db.notification.count({ where: { ...notificationWhere(session), NOT: { readBy: { has: session.userId } } } }),
+    // The bell counts unread notifications of the last 60 days (a count that does not grow with years of history).
+    db.notification.count({ where: { ...notificationWhere(session), createdAt: { gte: new Date(Date.now() - 60 * 86400000) }, NOT: { readBy: { has: session.userId } } } }),
     isBhandar ? db.transfer.count({ where: bhandarWaitingWhere }) : 0,
   ]);
 

@@ -8,6 +8,7 @@ import { dayToDate } from "./entries";
 import { TransferError } from "./transfers";
 import { purchaseLineProblem, rupees, unitRate, type PurchaseLineInput } from "./transfer-rules";
 import type { Session } from "./session-token";
+import { handlesInventory } from "./roles";
 
 // A purchase records what was bought, on which day and by whom. Like a gate donation it then waits in Incoming
 // stock, and the store sends it to departments from there (transfers.ts, allocate with source "purchase").
@@ -24,8 +25,8 @@ export type PurchaseResult = { ok: true; id: string } | { ok: false; error: stri
 const MAX_LINES = 50;
 const isWriteConflict = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034";
 
-/** Purchases are recorded by the store user; the admin views. */
-export const canRecordPurchase = (session: Session) => session.role === "STORE_USER";
+/** Purchases are recorded by the store user or the admin. */
+export const canRecordPurchase = (session: Session) => handlesInventory(session.role);
 
 /** Checks a purchase. Returns field errors (keys like lines.2) and a message, or null when it can be saved. */
 export function purchaseProblems(input: PurchaseInput): { message: string; errors: Record<string, string> } | null {

@@ -15,6 +15,7 @@ import { DataTable } from "@/components/ui/table";
 import { AllocationBadge, TransferStatusBadge } from "@/components/transfer-badges";
 import { AllocateForm } from "@/components/transfer-forms";
 import { departmentLabel } from "@/lib/department-label";
+import { handlesInventory } from "@/lib/roles";
 
 export async function generateMetadata() {
   const t = await getTranslations("incoming");
@@ -36,7 +37,8 @@ export default async function IncomingEntryPage({ params, searchParams }: { para
     db.transfer.findMany({ where: { gateEntryId: entry.id }, orderBy: { sentAt: "asc" } }),
     db.gateLine.findMany({ where: { gateEntryId: entry.id } }),
   ]);
-  const canSend = session.role === "STORE_USER";
+  // The store user and the admin send material on to departments (there is no time limit).
+  const canSend = handlesInventory(session.role);
   const departments = DEPARTMENTS.map((d) => ({ value: d, label: t(`departments.${d}`) }));
   const num = (n: number) => formatNumber(n, { numerals });
 

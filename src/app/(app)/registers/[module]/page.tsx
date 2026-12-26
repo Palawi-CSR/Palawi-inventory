@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { FileSpreadsheet, Minus, Plus, Printer } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Minus, Plus, Printer } from "lucide-react";
+import { mealsRecorded } from "@/lib/meals";
+import { todayIST } from "@/lib/entry-form";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
-import { isModuleKey, MILK_ITEM_CODE, MODULES } from "@/lib/modules";
+import { isModuleKey, MEALS, MILK_ITEM_CODE, MODULES } from "@/lib/modules";
 import { formatDate, formatNumber } from "@/lib/format";
 import { round } from "@/lib/stock";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { itemNames, monthRange, validMonth } from "@/lib/ui-data";
 import { summarise } from "@/lib/entry-view";
-import { dateToDay, getBalances } from "@/lib/entries";
+import { dateToDay, dayToDate, getBalances } from "@/lib/entries";
 import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table";
@@ -105,13 +107,22 @@ export default async function RegisterPage({
     };
   });
   const canCreate = cfg.createRoles.includes(session.role);
+  const mealsToday =
+    module === "meals"
+      ? mealsRecorded(
+          await db.entry.findMany({
+            where: { module, date: dayToDate(todayIST()), status: { not: "REJECTED" }, ...(session.institutionId ? { institutionId: session.institutionId } : {}) },
+            select: { fields: true },
+          }),
+        )
+      : null;
   const q = `month=${month}`;
 
   return (
     <div className="space-y-6">
       <PageHeader title={t(`modules.${module}`)}>
         <div className="flex flex-wrap gap-2">
-          {canCreate && (
+          {canCreate && module !== "meals" && (
             <Link href={`/registers/${module}/new`} className={buttonVariants()}>
               <Plus size={18} aria-hidden />
               {t("entries.new")}
@@ -129,6 +140,25 @@ export default async function RegisterPage({
       </PageHeader>
 
       {sp.done === "deleted" && <Notice>{t("entries.deleted")}</Notice>}
+
+      {/* Meal Register: one entry per meal, each with the items used for it. Done today = ticked. */}
+      {canCreate && mealsToday && (
+        <section aria-label={t("entries.mealButtons")} className="space-y-2">
+          <p className="text-ink-muted">{t("entries.mealButtons")}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {MEALS.map((m) => {
+              const done = mealsToday.has(m);
+              return (
+                <Link key={m} href={`/registers/meals/new?meal=${m}`} className={`${buttonVariants({ variant: done ? "outline" : "primary", size: "lg" })} justify-center`}>
+                  {done ? <CheckCircle2 size={18} aria-hidden /> : <Plus size={18} aria-hidden />}
+                  {t(`entries.fields.${m}`)}
+                  {done && <span className="sr-only"> — {t("entries.mealDoneToday")}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <MonthNav base={`/registers/${module}`} month={month} label={monthLabel(month, numerals)} />
 

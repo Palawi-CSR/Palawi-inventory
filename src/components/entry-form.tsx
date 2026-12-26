@@ -13,6 +13,8 @@ import { Button } from "./ui/button";
 import { Card, Notice } from "./ui/card";
 import { Field, Input, Select, Textarea } from "./ui/form";
 import { useErrorText } from "./use-error-text";
+import { ItemSearchBox } from "./item-search-box";
+import { matchesSearch } from "@/lib/search";
 
 export type LineValue = {
   itemId: string;
@@ -87,6 +89,8 @@ export function EntryForm({
   const [remarks, setRemarks] = useState(initial?.remarks ?? "");
   const [lines, setLines] = useState<LineValue[]>(initial?.lines.length ? initial.lines : [emptyLine(cfg.kinds?.[0])]);
   const err = (k: string) => errorText(state.errors?.[k]);
+  // Item search text per line (filters that line's item list).
+  const [searches, setSearches] = useState<Record<number, string>>({});
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
   const grouped = useMemo(() => {
@@ -144,7 +148,7 @@ export function EntryForm({
             onChange={(v) => setFields((s) => ({ ...s, [f.name]: v }))}
             error={err(`fields.${f.name}`)}
             label={t(`entries.fields.${f.name}`)}
-            optionLabel={(o) => t(`expenseCategories.${o}`)}
+            optionLabel={(o) => t(`${f.optionPrefix ?? "expenseCategories"}.${o}`)}
             suggestions={suggestions}
             today={today}
           />
@@ -192,19 +196,37 @@ export function EntryForm({
                   error={err(`${p}.itemId`)}
                   className={cfg.lineMode === "kind" ? "sm:col-span-4" : "sm:col-span-5"}
                 >
+                  {items.length > 8 && (
+                    <ItemSearchBox
+                      id={`${p}.search`}
+                      value={searches[idx] ?? ""}
+                      onChange={(q) => {
+                        setSearches((s) => ({ ...s, [idx]: q }));
+                        // Typed or spoken name that fits exactly one item: choose it straight away.
+                        const hits = items.filter((i) => matchesSearch(q, [i.name, i.altName]));
+                        if (q.trim() && hits.length === 1 && hits[0].id !== l.itemId) setLine(idx, { itemId: hits[0].id, unit: "" });
+                      }}
+                    />
+                  )}
                   <Select id={`${p}.itemId`} name={`${p}.itemId`} value={l.itemId} onChange={(e) => setLine(idx, { itemId: e.target.value, unit: "" })}>
                     <option value="">{t("entries.selectItem")}</option>
-                    {grouped.map(([label, opts]) => (
-                      <optgroup key={label} label={t(label)}>
-                        {opts.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
+                    {grouped.map(([label, opts]) => {
+                      const shown = opts.filter((o) => o.id === l.itemId || matchesSearch(searches[idx], [o.name, o.altName]));
+                      return shown.length ? (
+                        <optgroup key={label} label={t(label)}>
+                          {shown.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null;
+                    })}
                     {allowNew && <option value={OTHER}>{t("entries.otherItem")}</option>}
                   </Select>
+                  {searches[idx]?.trim() && !items.some((i) => matchesSearch(searches[idx], [i.name, i.altName])) && (
+                    <p className="text-sm font-medium text-alert-700">{t("search.noMatch")}</p>
+                  )}
                   {!allowNew && !l.itemId && <p className="text-sm text-ink-muted">{t("entries.notInListOut")}</p>}
                   {showAvail && (
                     <p className={avail! <= 0 && cfg.lineMode === "out" ? "text-sm font-medium text-alert-700" : "text-sm text-ink-muted"}>
@@ -297,7 +319,10 @@ export function EntryForm({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setLines((ls) => (ls.length === 1 ? [emptyLine(cfg.kinds?.[0])] : ls.filter((_, i) => i !== idx)))}
+                    onClick={() => {
+                      setLines((ls) => (ls.length === 1 ? [emptyLine(cfg.kinds?.[0])] : ls.filter((_, i) => i !== idx)));
+                      setSearches({});
+                    }}
                     aria-label={`${t("entries.removeLine")} ${idx + 1}`}
                   >
                     <Trash2 size={18} aria-hidden />

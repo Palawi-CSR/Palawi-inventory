@@ -12,6 +12,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { useErrorText } from "@/components/use-error-text";
 import { createVisitAction } from "./actions";
 import { unitLabel } from "@/lib/units";
+import { matchesSearch } from "@/lib/search";
+import { ItemSearchBox } from "@/components/item-search-box";
 
 const emptyGood = () => ({ itemId: "", qty: "", newItemName: "", newItemUnit: "" });
 
@@ -46,7 +48,9 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
     return rows.length ? rows : [emptyGood()];
   });
   const err = (k: string) => errorText(state.errors?.[k]);
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
+  // Item search text per goods row (filters that row's item list).
+  const [searches, setSearches] = useState<Record<number, string>>({});
+  const set =(k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
   const isDonation = v.purpose === "DONATION" || v.purpose === "FOOD_MEAL";
   const unitOf = (g: { itemId: string; newItemUnit: string }) => (g.itemId === OTHER ? g.newItemUnit || undefined : items.find((i) => i.id === g.itemId)?.unit);
 
@@ -121,6 +125,15 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
               {goods.map((g, i) => (
                 <div key={i} className="grid gap-3 sm:grid-cols-12 sm:items-end">
                   <Field id={`donation.lines.${i}.itemId`} label={t("entries.item")} className="sm:col-span-7">
+                    <ItemSearchBox
+                      id={`donation.lines.${i}.search`}
+                      value={searches[i] ?? ""}
+                      onChange={(q) => {
+                        setSearches((s) => ({ ...s, [i]: q }));
+                        const hits = items.filter((o) => matchesSearch(q, [o.name, o.altName]));
+                        if (q.trim() && hits.length === 1) setGoods((gs) => gs.map((x, j) => (j === i ? { ...x, itemId: hits[0].id } : x)));
+                      }}
+                    />
                     <Select
                       id={`donation.lines.${i}.itemId`}
                       name={`donation.lines.${i}.itemId`}
@@ -128,7 +141,7 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
                       onChange={(e) => setGoods((gs) => gs.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}
                     >
                       <option value="">{t("entries.selectItem")}</option>
-                      {items.map((o) => (
+                      {items.filter((o) => o.id === g.itemId || matchesSearch(searches[i], [o.name, o.altName])).map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.name}
                         </option>
@@ -178,7 +191,10 @@ export function VisitForm({ items, today }: { items: ItemOption[]; today: string
                     />
                   </Field>
                   <div className="sm:col-span-1">
-                    <Button type="button" variant="ghost" size="sm" aria-label={`${t("entries.removeLine")} ${i + 1}`} onClick={() => setGoods((gs) => (gs.length === 1 ? [emptyGood()] : gs.filter((_, j) => j !== i)))}>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`${t("entries.removeLine")} ${i + 1}`} onClick={() => {
+                        setGoods((gs) => (gs.length === 1 ? [emptyGood()] : gs.filter((_, j) => j !== i)));
+                        setSearches({});
+                      }}>
                       <Trash2 size={18} aria-hidden />
                     </Button>
                   </div>

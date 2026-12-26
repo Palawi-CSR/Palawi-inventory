@@ -219,6 +219,8 @@ model StockMovement {
   createdAt     DateTime    @default(now())
 
   @@index([clientId, institutionId, itemId, status])
+  // Month statements, the dashboard and item ledgers read movements by date.
+  @@index([clientId, institutionId, status, date])
   @@index([entryId])
   @@map("stock_movements")
 }
@@ -520,6 +522,8 @@ model Transfer {
 
   @@index([clientId, department, status])
   @@index([clientId, gateDate])
+  // The transfers list, newest sent first, a page at a time.
+  @@index([clientId, sentAt])
   @@index([gateLineId])
   @@index([purchaseId])
   @@map("transfers")

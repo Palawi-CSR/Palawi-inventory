@@ -7,6 +7,8 @@ import { localName, type AppLocale } from "./format";
 export type StockRow = {
   id: string;
   name: string;
+  /** Name in the other language (for searching). */
+  altName: string;
   unit: string;
   category: string;
   reorderLevel: number | null;
@@ -42,6 +44,7 @@ export async function stockRows(db: TenantDb, institutionId: string, locale: App
     return {
       id: i.id,
       name: localName(i, locale),
+      altName: localName(i, locale === "mr" ? "en" : "mr"),
       unit: i.unit,
       category: i.category,
       reorderLevel: i.reorderLevel,

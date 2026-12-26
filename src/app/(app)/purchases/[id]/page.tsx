@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, formatINR, formatNumber, localText } from "
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { unitLabel } from "@/lib/units";
 import { departmentLabel } from "@/lib/department-label";
+import { handlesInventory } from "@/lib/roles";
 import { allocationState, DEPARTMENTS, remaining } from "@/lib/transfer-rules";
 import { allocations } from "@/lib/transfers";
 import { Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
@@ -37,7 +38,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const { locale, numerals } = await getFormatPrefs();
   const num = (n: number) => formatNumber(n, { numerals });
   const inr = (n: number) => formatINR(n, { numerals });
-  const isStore = session.role === "STORE_USER";
+  // The store user and the admin both work the central inventory.
+  const isStore = handlesInventory(session.role);
   const canSend = isStore && !p.deletedAt;
   const anySent = p.lines.some((_, i) => (alloc.get(`${p.id}:${i}`)?.allocated ?? 0) > 1e-9);
   const canDelete = !p.deletedAt && isStore && p.createdById === session.userId && !anySent;

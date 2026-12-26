@@ -12,22 +12,34 @@ import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
 import { StockBadge } from "@/components/stock-badge";
 import { unitLabel } from "@/lib/units";
+import { matchesSearch } from "@/lib/search";
+import { SearchForm } from "@/components/search-form";
+import { Pager, pageParam, paging } from "@/components/pager";
 
 export async function generateMetadata() {
   return { title: (await getTranslations("stock"))("title") };
 }
 
-export default async function StockPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
+const PAGE_SIZE = 50;
+
+export default async function StockPage({ searchParams }: { searchParams: Promise<{ category?: string; q?: string; page?: string }> }) {
   const session = await requireUser();
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
-  const requested = (await searchParams).category;
-  const category = CATEGORIES.find((c) => c === requested);
+  const sp = await searchParams;
+  const category = CATEGORIES.find((c) => c === sp.category);
+  const q = (sp.q ?? "").trim().slice(0, 100);
   if (!session.institutionId) return <Notice tone="alert">{t("home.noInstitution")}</Notice>;
   const all = await stockRows(tenantDb(session.clientId), session.institutionId, locale);
-  const rows = category ? all.filter((r) => r.category === category) : all;
+  // Search by Marathi or English name (typed or spoken) within the chosen category.
+  const rows = all.filter((r) => (!category || r.category === category) && matchesSearch(q, [r.name, r.altName]));
   const cats = [...new Set(all.map((r) => r.category))];
   const n = (v: number) => formatNumber(v, { numerals });
+  // Same order as before (category, then item), a page at a time.
+  const sorted = rows;
+  const pg = paging(sorted.length, pageParam(sp.page), PAGE_SIZE);
+  const pageRows = sorted.slice(pg.skip, pg.skip + pg.take);
+  const href = (page: number) => `/stock?${new URLSearchParams({ ...(category ? { category } : {}), ...(q ? { q } : {}), page: String(page) })}`;
 
   return (
     <div className="space-y-6">
@@ -45,11 +57,12 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           </Link>
         </div>
       </PageHeader>
+      <SearchForm action="/stock" q={q} keep={{ category }} />
       <nav className="flex flex-wrap gap-1" aria-label={t("stock.category")}>
         {[undefined, ...cats].map((c) => (
           <Link
             key={c ?? "all"}
-            href={c ? `/stock?category=${c}` : "/stock"}
+            href={`/stock?${new URLSearchParams({ ...(c ? { category: c } : {}), ...(q ? { q } : {}) })}`}
             aria-current={c === category ? "page" : undefined}
             className={buttonVariants({ variant: c === category ? "primary" : "outline", size: "sm" })}
           >
@@ -59,9 +72,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       </nav>
       <Card className="p-0 sm:p-0">
         <DataTable
-          empty={t("common.noRecords")}
+          empty={q ? t("search.noMatchFor", { q }) : t("common.noRecords")}
           columns={[t("entries.item"), t("stock.balance"), t("stock.reorderLevel"), t("stock.daysLeft"), t("stock.status")]}
-          rows={rows.map((r) => {
+          rows={pageRows.map((r) => {
             const unit = unitLabel(t, r.unit);
             return {
               key: r.id,
@@ -78,6 +91,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           })}
         />
       </Card>
+      <Pager page={pg.current} pages={pg.pages} total={sorted.length} numerals={numerals} href={href} />
     </div>
   );
 }

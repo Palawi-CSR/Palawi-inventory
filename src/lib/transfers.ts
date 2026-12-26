@@ -10,7 +10,7 @@ import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
 import { isDepartment, isRecordDepartment, normalizeUnit, otherDepartmentName, receivedStatus, remaining, type Department } from "./transfer-rules";
 import type { Session } from "./session-token";
-import { canReceiveFor } from "./roles";
+import { canReceiveFor, handlesInventory } from "./roles";
 
 export type TransferResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -20,8 +20,8 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 /** Two transactions changed the same record at once; the loser is told to try again. */
 const isWriteConflict = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034";
 
-/** Sending from the central store is done by store users; the admin only views. */
-const canHandle = (session: Session) => session.role === "STORE_USER";
+/** Sending from the central store: the store user or the admin. */
+const canHandle = (session: Session) => handlesInventory(session.role);
 
 /** Saves a notification once (its dedupeKey is unique per client). */
 export async function notify(

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
 import { formatDate, formatNumber, localText } from "@/lib/format";
@@ -34,21 +35,29 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
   const { locale, numerals } = await getFormatPrefs();
 
   const hasGate = await gateEnabled(session.clientId);
-  if (hasGate) await syncGateArrivals(session.clientId);
-
-  let gateEntries: Awaited<ReturnType<typeof gateEntriesForMonth>> = [];
-  let failed = false;
+  // Announcing new arrivals does not change this list, so it runs after the page is sent.
   if (hasGate) {
-    try {
-      gateEntries = await gateEntriesForMonth(month);
-    } catch (e) {
-      console.error("Gate read failed", e);
-      failed = true;
-    }
+    const clientId = session.clientId;
+    after(() => syncGateArrivals(clientId));
   }
-  // Purchases wait here too, until they are sent to departments.
+
+  // The month's gate entries (Gate Register app) and purchases (they wait here too), read at the same time.
   const { start, end } = monthRange(month);
-  const purchases = await tenantDb(session.clientId).purchase.findMany({ where: { date: { gte: start, lt: end } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] });
+  let failed = false;
+  const [gateEntries, purchases] = await Promise.all([
+    hasGate
+      ? gateEntriesForMonth(month).catch((e) => {
+          console.error("Gate read failed", e);
+          failed = true;
+          return [] as Awaited<ReturnType<typeof gateEntriesForMonth>>;
+        })
+      : [],
+    tenantDb(session.clientId).purchase.findMany({
+      where: { date: { gte: start, lt: end } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      select: { id: true, date: true, lines: true },
+    }),
+  ]);
   type Incoming = { id: string; day: string; ref: string | null; purchase: boolean; lines: { index: number; material: string; qty: number; unit: string; category: string | null }[] };
   const entries: Incoming[] = [
     ...gateEntries.map((e) => ({ id: e.id, day: e.day, ref: e.ref, purchase: false, lines: e.lines })),
