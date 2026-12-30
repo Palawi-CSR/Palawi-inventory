@@ -773,6 +773,15 @@
       "clear": "Clear filter",
       "fromOnly": "From {date}",
       "toOnly": "Up to {date}"
+    },
+    "lastYear": {
+      "title": "Gave in this period last year",
+      "intro": "Donors who gave a meal between {from} and {to}. Call them and book again.",
+      "none": "No one gave a meal in this period last year.",
+      "thisYear": "This year",
+      "booked": "Already booked",
+      "notBooked": "Not booked yet",
+      "more": "Showing the first {count}. Choose a shorter period to see the rest."
     }
   },
   "milk": {
