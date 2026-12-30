@@ -16,8 +16,9 @@ export type Department = (typeof DEPARTMENTS)[number];
 export const isDepartment = (v: unknown): v is Department => typeof v === "string" && (DEPARTMENTS as readonly string[]).includes(v);
 
 /**
- * Departments without a login of their own: what is sent or bought for them is recorded in this app only, as
- * received on the spot by the store user (nobody else can confirm it).
+ * Departments recorded as received on the spot by the store user when nobody can confirm it: OTHER always, and the
+ * Stock room, Swagat Kaksha and PHP Office while the client has no active login for them (once it has, that user
+ * accepts or refuses what is sent, like Akshay Bhandar).
  */
 export const RECORD_DEPARTMENTS = ["STOCK_ROOM", "SWAGAT_KAKSHA", "PHP_OFFICE", "OTHER"] as const;
 export const isRecordDepartment = (d: string) => (RECORD_DEPARTMENTS as readonly string[]).includes(d);

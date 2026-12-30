@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
@@ -6,8 +7,8 @@ import { formatDate, formatNumber, localText } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { monthRange, validMonth } from "@/lib/ui-data";
 import { unitLabel } from "@/lib/units";
-import { canReceiveFor } from "@/lib/roles";
-import { bhandarWaitingWhere } from "@/lib/transfers";
+import { canReceiveFor, departmentOf, keepsStock } from "@/lib/roles";
+import { waitingWhere } from "@/lib/transfers";
 import { Card, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { MonthNav, monthLabel } from "@/components/month-nav";
@@ -22,11 +23,13 @@ export async function generateMetadata() {
 }
 
 /**
- * Akshay Bhandar's inward material: what the central store sent it. Waiting items are accepted (or refused) here;
+ * A department's inward material (Akshay Bhandar, Stock room, Swagat Kaksha, PHP Office): what the central store sent it. Waiting items are accepted (or refused) here;
  * once dealt with they move to the month-wise history.
  */
 export default async function ReceivePage({ searchParams }: { searchParams: Promise<{ show?: string; month?: string; page?: string }> }) {
   const session = await requireUser();
+  const department = departmentOf(session.role);
+  if (!department) notFound();
   const sp = await searchParams;
   const show = sp.show === "done" ? "done" : "waiting";
   const month = validMonth(sp.month);
@@ -34,14 +37,15 @@ export default async function ReceivePage({ searchParams }: { searchParams: Prom
   const { locale, numerals } = await getFormatPrefs();
   const db = tenantDb(session.clientId);
   const num = (n: number) => formatNumber(n, { numerals });
-  const canAccept = canReceiveFor(session.role, "AKSHAY_BHANDAR");
+  const canAccept = canReceiveFor(session.role, department);
+  const waitingMine = waitingWhere(department);
 
   const { start, end } = monthRange(month);
   const where =
     show === "waiting"
-      ? bhandarWaitingWhere
-      : { department: "AKSHAY_BHANDAR", status: { not: "TRANSFERRED" }, receivedAt: { gte: start, lt: end } };
-  const [total, waiting] = await Promise.all([db.transfer.count({ where }), db.transfer.count({ where: bhandarWaitingWhere })]);
+      ? waitingMine
+      : { department, status: { not: "TRANSFERRED" }, receivedAt: { gte: start, lt: end } };
+  const [total, waiting] = await Promise.all([db.transfer.count({ where }), db.transfer.count({ where: waitingMine })]);
   const pg = paging(total, pageParam(sp.page), PAGE_SIZE);
   const list = await db.transfer.findMany({
     where,
@@ -113,7 +117,7 @@ export default async function ReceivePage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("receive.title")} intro={t("receive.intro")} />
+      <PageHeader title={t("receive.title")} intro={t(keepsStock(department) ? "receive.intro" : "receive.introNoStock", { department: t(`departments.${department}`) })} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label={t("receive.title")} className="flex flex-wrap gap-2">
           {tab("waiting", `${t("receive.waiting")} (${num(waiting)})`)}

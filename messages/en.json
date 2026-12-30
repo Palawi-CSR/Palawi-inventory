@@ -37,7 +37,10 @@
   "roles": {
     "STORE_USER": "Store User",
     "BHANDAR_USER": "Akshay Bhandar User",
-    "ADMIN": "Admin (Superintendent)"
+    "ADMIN": "Admin (Superintendent)",
+    "STOCK_ROOM_USER": "Stock room / Maintenance User",
+    "SWAGAT_USER": "Swagat Kaksha User",
+    "OFFICE_USER": "PHP Office User"
   },
   "nav": {
     "home": "Home",
@@ -634,7 +637,32 @@
     "approvedLabel": "Approved",
     "missingLabel": "Missing",
     "weekdays": "Sun,Mon,Tue,Wed,Thu,Fri,Sat",
-    "avg7": "7-day average"
+    "avg7": "7-day average",
+    "inv": {
+      "purchasesToday": "Purchases today",
+      "purchasesMonth": "Purchases this month",
+      "donationsToday": "Donations today",
+      "donationsMonth": "Donations this month",
+      "items": "{count} items",
+      "toSend": "Still to send to departments",
+      "waitingDept": "Waiting for department approval",
+      "sentToday": "Sent today",
+      "sentMonth": "{count} this month",
+      "problems": "Short or refused",
+      "thisMonth": "This month",
+      "recentDonations": "Recent donations",
+      "recentPurchases": "Recent purchases"
+    },
+    "dept": {
+      "waiting": "Material to accept",
+      "receivedMonth": "Accepted this month",
+      "usedToday": "Use entries today",
+      "usedMonth": "Use entries this month",
+      "itemsInStock": "Items in stock",
+      "recordUse": "Record use",
+      "recordUseIntro": "Record what was given out or used here. It is taken out of stock straight away.",
+      "recent": "Material sent recently"
+    }
   },
   "print": {
     "register": "Register",
@@ -915,7 +943,7 @@
     "openEntry": "Open the stock-in entry",
     "receiveTitle": "Receive",
     "receiveIntro": "Count what arrived and enter the quantity. If less arrived than was sent, the difference is flagged.",
-    "receiveIntroStock": "Count what arrived and enter the quantity. It is added to the Akshay Bhandar stock as a donation.",
+    "receiveIntroStock": "Count what arrived and enter the quantity. It is added to the {department} stock as a donation.",
     "receivedHint": "Less than sent is recorded as partially received.",
     "receive": "Receive",
     "receivedDone": "Received and recorded.",
@@ -958,8 +986,9 @@
     "handedOver": "Handed over and recorded.",
     "fromPurchase": "Purchase",
     "source": "From",
-    "receiveIntroPurchase": "Count what arrived and enter the quantity. It is added to the Akshay Bhandar stock as a purchase.",
-    "recordedHere": "This department has no login yet, so this was recorded as received when it was handed over."
+    "receiveIntroPurchase": "Count what arrived and enter the quantity. It is added to the {department} stock as a purchase.",
+    "recordedHere": "This department has no login yet, so this was recorded as received when it was handed over.",
+    "boughtByName": "Bought by {name}"
   },
   "notifications": {
     "title": "Notifications",
@@ -977,7 +1006,7 @@
   },
   "receive": {
     "title": "Material to accept",
-    "intro": "Material the store has sent to Akshay Bhandar. Count it, then accept it (it is added to stock straight away) or refuse it with a reason.",
+    "intro": "Material the store has sent to {department}. Count it, then accept it (it is added to stock straight away) or refuse it with a reason.",
     "waiting": "To accept",
     "done": "Accepted / refused",
     "open": "Open and accept",
@@ -986,9 +1015,10 @@
     "emptyWaiting": "Nothing is waiting to be accepted.",
     "emptyDone": "Nothing was accepted or refused this month.",
     "popupTitle": "Material has arrived",
-    "popupIntro": "The store has sent this to Akshay Bhandar. Check it and accept it.",
+    "popupIntro": "The store has sent this to {department}. Check it and accept it.",
     "popupLine": "{material}: {qty} {unit} (sent by {by})",
-    "dashboard": "{count} material sent by the store is waiting to be accepted"
+    "dashboard": "{count} material sent by the store is waiting to be accepted",
+    "introNoStock": "Material the store has sent to {department}. Count it, then accept it with the quantity that arrived, or refuse it with a reason."
   },
   "purchases": {
     "title": "Purchases",

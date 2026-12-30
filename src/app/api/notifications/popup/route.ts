@@ -6,8 +6,9 @@ import { formatNumber } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { unitLabel } from "@/lib/units";
 import { notificationWhere } from "@/lib/transfers";
+import { departmentOf } from "@/lib/roles";
 
-// Pop-up for the Akshay Bhandar user: material the store has sent that they have not seen yet.
+// Pop-up for a department user: material the store has sent to their department that they have not seen yet.
 
 export type PopupItem = { id: string; href: string; text: string };
 
@@ -16,7 +17,7 @@ const transferIdOf = (link: string | null) => link?.match(/^\/transfers\/([A-Za-
 
 export async function GET() {
   const session = await getSession();
-  if (!session || session.role !== "BHANDAR_USER") return NextResponse.json({ items: [] });
+  if (!session || !departmentOf(session.role)) return NextResponse.json({ items: [] });
   const db = tenantDb(session.clientId);
   const unseen = await db.notification.findMany({
     where: { ...notificationWhere(session), NOT: { readBy: { has: session.userId } } },

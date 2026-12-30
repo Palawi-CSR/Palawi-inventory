@@ -80,6 +80,15 @@ export async function gateEntry(id: string): Promise<GateEntry | null> {
   return d ? toEntry(d) : null;
 }
 
+/** Who gave each of the given gate entries (one read for a whole page of transfers): id → donor name. */
+export async function gateDonors(ids: string[]): Promise<Map<string, string>> {
+  const valid = [...new Set(ids)].filter((id) => ObjectId.isValid(id));
+  if (!valid.length) return new Map();
+  const col = await gateCollection();
+  const docs = await col.find({ _id: { $in: valid.map((id) => new ObjectId(id)) } }, { projection: { visitorName: 1 } }).toArray();
+  return new Map(docs.map((d) => [(d._id as ObjectId).toHexString(), String(d.visitorName ?? "").trim()]));
+}
+
 /** Gate entries with materials saved after the given entry (all recent ones when none), oldest first. */
 export async function gateEntriesAfter(lastId: string | null, limit = 50): Promise<GateEntry[]> {
   const col = await gateCollection();
