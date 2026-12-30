@@ -70,10 +70,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/receive", label: t("receive.title"), icon: "inbox", group: deptGroup, badge: waiting },
     ...(session.role === "STOCK_ROOM_USER"
       ? ([
-          { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: deptGroup },
-          { href: "/registers/cleaning", label: t("modules.cleaning"), icon: "spray", group: deptGroup },
-          { href: "/registers/utensils", label: t("modules.utensils"), icon: "book", group: deptGroup },
-          { href: "/stock", label: t("stock.title"), icon: "boxes", group: deptGroup },
+          // The maintenance department's registers and stock (the admin and other logins do not see them).
+          { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: reg },
+          { href: "/registers/cleaning", label: t("modules.cleaning"), icon: "spray", group: reg },
+          { href: "/registers/utensils", label: t("modules.utensils"), icon: "book", group: reg },
+          { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
+          { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
+          { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
         ] as NavItem[])
       : []),
     { href: "/settings", label: t("nav.settings"), icon: "settings" },
@@ -94,17 +97,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...inventoryItems,
     { href: "/settings", label: t("nav.settings"), icon: "settings" },
   ];
-  // The admin: everything except Akshay Bhandar's pages (the kitchen store is run by its own user).
+  // The admin: everything except the departments' own registers (Akshay Bhandar's and maintenance's). The admin sees
+  // the stock of every department.
   const items: NavItem[] = isBhandar ? bhandarItems : myDepartment ? departmentItems : !isAdmin ? storeItems : [
     { href: "/", label: t("nav.dashboard"), icon: "home" },
     ...inventoryItems,
-    { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: reg },
-    { href: "/registers/cleaning", label: t("modules.cleaning"), icon: "spray", group: reg },
-    { href: "/registers/utensils", label: t("modules.utensils"), icon: "book", group: reg },
     // Visits are recorded in the Gate Register app; this app's own gate pages stay for clients without it.
     ...(hasGate ? [] : ([{ href: "/gate", label: t("modules.gate"), icon: "door", group: reg }] as NavItem[])),
     { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
-    { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
     { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
     { href: "/registers/adjustment", label: t("modules.adjustment"), icon: "scale", group: admin },
     { href: "/items", label: t("nav.items"), icon: "list", group: admin },

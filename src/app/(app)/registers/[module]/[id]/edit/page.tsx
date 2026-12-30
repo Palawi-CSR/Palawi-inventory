@@ -24,7 +24,7 @@ export default async function EditEntryPage({ params }: { params: Promise<{ modu
   if (!canEdit(session, entry)) redirect(`/registers/${module}/${id}`);
   const t = await getTranslations();
   const { locale } = await getFormatPrefs();
-  const data = await loadFormData(db, module, entry.institutionId, locale, entry.id);
+  const data = await loadFormData(db, module, entry.institutionId, locale, session.role, entry.id);
   const cfg = MODULES[module];
 
   const fields = Object.fromEntries(Object.entries((entry.fields ?? {}) as Record<string, unknown>).map(([k, v]) => [k, str(v)]));

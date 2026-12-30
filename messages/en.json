@@ -764,7 +764,16 @@
     "lastTime": "Last time",
     "donorHistoryEmpty": "No earlier sahbhojan.",
     "mealNote": "What will be given",
-    "mealNoteHint": "e.g. sweets, fruit"
+    "mealNoteHint": "e.g. sweets, fruit",
+    "filter": {
+      "month": "Month",
+      "from": "From date",
+      "to": "To date",
+      "show": "Show",
+      "clear": "Clear filter",
+      "fromOnly": "From {date}",
+      "toOnly": "Up to {date}"
+    }
   },
   "milk": {
     "ordered": "Milk",

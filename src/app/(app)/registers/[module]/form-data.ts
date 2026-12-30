@@ -2,14 +2,16 @@ import "server-only";
 import type { TenantDb } from "@/lib/tenant";
 import { getBalances } from "@/lib/entries";
 import { loadItemOptions } from "@/lib/ui-data";
-import { MODULES, type ModuleKey } from "@/lib/modules";
+import { MODULES, registerCategories, type ModuleKey } from "@/lib/modules";
+import type { Role } from "@/lib/roles";
 import type { AppLocale } from "@/lib/format";
 import { mealParts } from "@/lib/meals";
 
 /** Items, usable stock per item and (for meals) past menus offered as suggestions. */
-export async function loadFormData(db: TenantDb, module: ModuleKey, institutionId: string | null, locale: AppLocale, excludeEntryId?: string) {
+export async function loadFormData(db: TenantDb, module: ModuleKey, institutionId: string | null, locale: AppLocale, role: Role, excludeEntryId?: string) {
   const cfg = MODULES[module];
-  const items = await loadItemOptions(db, cfg.categories, locale);
+  // Only the item kinds this user may record (the Stock room never sees food in Stock in).
+  const items = await loadItemOptions(db, registerCategories(module, role), locale);
   const available: Record<string, number> = {};
   if (institutionId && cfg.lineMode !== "none") {
     const bal = await getBalances(db, institutionId, { excludeEntryId });

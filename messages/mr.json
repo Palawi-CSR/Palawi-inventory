@@ -764,7 +764,16 @@
     "lastTime": "मागील वेळ",
     "donorHistoryEmpty": "याआधीचे सहभोजन नाही.",
     "mealNote": "काय देणार",
-    "mealNoteHint": "उदा. मिठाई, फळे"
+    "mealNoteHint": "उदा. मिठाई, फळे",
+    "filter": {
+      "month": "महिना",
+      "from": "या तारखेपासून",
+      "to": "या तारखेपर्यंत",
+      "show": "दाखवा",
+      "clear": "फिल्टर काढा",
+      "fromOnly": "{date} पासून",
+      "toOnly": "{date} पर्यंत"
+    }
   },
   "milk": {
     "ordered": "दूध",

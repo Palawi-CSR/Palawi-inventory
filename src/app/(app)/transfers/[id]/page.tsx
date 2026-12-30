@@ -50,7 +50,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const isStore = handlesInventory(session.role);
   const appName = t(`departments.${tr.department}`);
   const forStock = keepsStock(tr.department);
-  // The Stock room keeps only its own kinds of items (personal, cleaning, utensils…); Akshay Bhandar may pick any.
+  // Each department keeps only its own kinds of items: Akshay Bhandar food, the Stock room personal, cleaning, utensils…
   const allowedCategories = departmentCategories(tr.department);
 
   // Akshay Bhandar / Stock room: the stock items it could go in as, with a guess (same name, or what this material became last time).

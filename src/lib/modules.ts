@@ -98,10 +98,20 @@ export function toItemUnit(qty: number, entered: string | null | undefined, item
 }
 /** Kinds of items the Stock room keeps (what its personal items, cleaning and utensils registers give out), plus Other. */
 export const STOCK_ROOM_CATEGORIES = ["PERSONAL", "CLEANING", "UTENSIL", "BEDDING", "STATIONERY", "OTHER"] as const;
-/** The item kinds a department keeps in stock; null = any (Akshay Bhandar, the admin). */
+/** Kinds of items Akshay Bhandar (the kitchen store) keeps: food and gas. */
+export const BHANDAR_CATEGORIES = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS", "VEGETABLE", "FRUIT"] as const;
+/**
+ * The item kinds a department keeps in stock, so each department sees only its own stock; null = all (the admin
+ * and the store user).
+ */
 export function departmentCategories(department: string | null): readonly string[] | null {
-  return department === "STOCK_ROOM" ? STOCK_ROOM_CATEGORIES : null;
-}/** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
+  if (department === "STOCK_ROOM") return STOCK_ROOM_CATEGORIES;
+  if (department === "AKSHAY_BHANDAR") return BHANDAR_CATEGORIES;
+  return null;
+}
+/** Category for a new stock item when none valid was chosen: Other, or Provisions for Akshay Bhandar. */
+export const fallbackCategory = (department: string | null) => (department === "AKSHAY_BHANDAR" ? "PROVISIONS" : "OTHER");
+/** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
 export const OTHER = "OTHER";
 /**
  * Milk is a stock item: the milk register (and milk accepted from the gate) adds to it, and milk used is recorded in
@@ -247,7 +257,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "billNo", type: "text" },
     ],
     lineExtras: ["rate", "donorName", "expiryDate"],
-    createRoles: STORE,
+    createRoles: STOCK_ROOM,
     listed: true,
   },
   adjustment: {
@@ -262,6 +272,15 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     listed: true,
   },
 };
+
+/**
+ * The item kinds a register offers to this user. The Stock room records in Stock in too, but only for its own kinds
+ * of items (personal, cleaning, utensils, bedding, stationery, other), never food.
+ */
+export function registerCategories(module: ModuleKey, role: Role): readonly string[] {
+  const cats = MODULES[module].categories as readonly string[];
+  return role === "STOCK_ROOM_USER" ? cats.filter((c) => (STOCK_ROOM_CATEGORIES as readonly string[]).includes(c)) : cats;
+}
 
 export function isModuleKey(v: string): v is ModuleKey {
   return (MODULE_KEYS as readonly string[]).includes(v);

@@ -11,7 +11,9 @@ import { todayIST } from "@/lib/entry-form";
 import { sahbhojanReminders } from "@/lib/sahbhojan";
 import { Badge, Card, CardTitle, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/form";
+import { dayToDate } from "@/lib/entries";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { Pager, pageParam, paging } from "@/components/pager";
 import { RemindersCard } from "./reminders-card";
@@ -25,18 +27,32 @@ export async function generateMetadata() {
 const STATUS_TONE = { SCHEDULED: "pending", SERVED: "ok", CANCELLED: "alert" } as const;
 const FOLLOW_TONE = { DUE: "alert", BOOKED: "ok", DECLINED: "neutral" } as const;
 
-export default async function SahbhojanPage({ searchParams }: { searchParams: Promise<{ month?: string; done?: string; page?: string }> }) {
+const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000);
+
+type Sp = { month?: string; from?: string; to?: string; done?: string; page?: string };
+
+export default async function SahbhojanPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const session = await requireUser();
-  const { month: m, done, page } = await searchParams;
+  const { month: m, done, page, ...sp } = await searchParams;
   const month = validMonth(m);
   const t = await getTranslations();
   const { numerals } = await getFormatPrefs();
-  const { start, end } = monthRange(month);
   const db = tenantDb(session.clientId);
   const today = todayIST();
   const canAct = recordsBhandar(session.role);
+  // Filter by a date range (from – to, either may be left empty) or else by month. A reversed range is put right.
+  let from = isDay(sp.from) ? sp.from : undefined;
+  let to = isDay(sp.to) ? sp.to : undefined;
+  if (from && to && from > to) [from, to] = [to, from];
+  const byRange = !!(from || to);
+  const { start, end } = monthRange(month);
+  const dateFilter = byRange ? { ...(from ? { gte: dayToDate(from) } : {}), ...(to ? { lt: nextDay(to) } : {}) } : { gte: start, lt: end };
   const where = session.institutionId ? { institutionId: session.institutionId } : {};
-  const monthWhere = { ...where, date: { gte: start, lt: end } };
+  const monthWhere = { ...where, date: dateFilter };
+  const query: Record<string, string> = byRange ? { ...(from ? { from } : {}), ...(to ? { to } : {}) } : { month };
+  const day = (d: string) => formatDate(dayToDate(d), { numerals });
+  const rangeLabel = from && to ? `${day(from)} – ${day(to)}` : from ? t("sahbhojan.filter.fromOnly", { date: day(from) }) : to ? t("sahbhojan.filter.toOnly", { date: day(to) }) : "";
   const total = await db.sahbhojan.count({ where: monthWhere });
   const pg = paging(total, pageParam(page), 25);
   const [rows, rem] = await Promise.all([
@@ -68,7 +84,39 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
 
       <section className="space-y-3">
         <CardTitle>{t("sahbhojan.list")}</CardTitle>
-        <MonthNav base="/sahbhojan" month={month} label={monthLabel(month, numerals)} />
+        <Card>
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+            <form method="get" action="/sahbhojan" className="flex flex-wrap items-end gap-3">
+              <Field id="s-month" label={t("sahbhojan.filter.month")}>
+                <Input id="s-month" name="month" type="month" defaultValue={byRange ? "" : month} required />
+              </Field>
+              <Button type="submit" variant="outline">
+                {t("sahbhojan.filter.show")}
+              </Button>
+            </form>
+            <form method="get" action="/sahbhojan" className="flex flex-wrap items-end gap-3">
+              <Field id="s-from" label={t("sahbhojan.filter.from")}>
+                <Input id="s-from" name="from" type="date" defaultValue={from ?? ""} />
+              </Field>
+              <Field id="s-to" label={t("sahbhojan.filter.to")}>
+                <Input id="s-to" name="to" type="date" defaultValue={to ?? ""} />
+              </Field>
+              <Button type="submit" variant="outline">
+                {t("sahbhojan.filter.show")}
+              </Button>
+            </form>
+          </div>
+        </Card>
+        {byRange ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-semibold text-primary-800">{rangeLabel}</span>
+            <Link href="/sahbhojan" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              {t("sahbhojan.filter.clear")}
+            </Link>
+          </div>
+        ) : (
+          <MonthNav base="/sahbhojan" month={month} label={monthLabel(month, numerals)} />
+        )}
         <Card className="p-0 sm:p-0">
           <DataTable
             empty={t("sahbhojan.none")}
@@ -107,7 +155,7 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
             }))}
           />
         </Card>
-        <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/sahbhojan?month=${month}&page=${n}`} />
+        <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/sahbhojan?${new URLSearchParams({ ...query, page: String(n) })}`} />
       </section>
     </div>
   );

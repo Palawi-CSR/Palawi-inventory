@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { audit } from "./audit";
 import { tenantDb, type TenantDb, type TenantTx } from "./tenant";
-import { MODULES, toItemUnit, UNIT_ALTERNATIVES, type ModuleKey } from "./modules";
+import { MODULES, registerCategories, toItemUnit, UNIT_ALTERNATIVES, type ModuleKey, type Role } from "./modules";
 import { changeShortages, computeBalances, isWholeQty, linesToMovements, type Movement, type Shortage } from "./stock";
 import { milkItemId } from "./milk";
 import type { EntryInput } from "./entry-form";
@@ -37,9 +37,8 @@ const newKey = (name: string) => `${NEW_PREFIX}${name.trim().toLowerCase()}`;
  * in kg) and gives "Other" lines a placeholder id. Existing items with the typed name are reused.
  * Returns the "Other" items still to be added (see addNewItems), or an error key.
  */
-async function prepareItems(db: TenantDb, module: ModuleKey, input: EntryInput): Promise<{ error: string } | { toAdd: { key: string; name: string; unit: string }[] }> {
-  const cfg = MODULES[module];
-  const allowed = new Set(cfg.categories);
+async function prepareItems(db: TenantDb, module: ModuleKey, input: EntryInput, role: Role): Promise<{ error: string } | { toAdd: { key: string; name: string; unit: string }[] }> {
+  const allowed = new Set(registerCategories(module, role));
   const typed = input.lines.filter((l) => l.newItemName);
   const ids = [...new Set(input.lines.map((l) => l.itemId).filter(Boolean))];
   const [items, byName] = await Promise.all([
@@ -153,7 +152,7 @@ export async function createEntry(session: Session, module: ModuleKey, input: En
   if (!session.institutionId) return { ok: false, error: "home.noInstitution" };
   const institutionId = session.institutionId;
   const db = tenantDb(session.clientId);
-  const prep = await prepareItems(db, module, input);
+  const prep = await prepareItems(db, module, input, session.role);
   if ("error" in prep) return { ok: false, error: prep.error };
   const movements = await entryMovements(session, db, institutionId, module, input);
   const shortages = changeShortages([], movements, await usableStock(db, institutionId, movements.map((m) => m.itemId)));
@@ -229,7 +228,7 @@ export async function updateEntry(session: Session, id: string, input: EntryInpu
   // Admin-only header fields keep their value when a store user edits.
   const prevFields = (before.fields ?? {}) as Record<string, string | number | null>;
   for (const f of MODULES[mod].header) if (f.adminOnly && session.role !== "ADMIN") input.fields[f.name] = prevFields[f.name] ?? null;
-  const prep = await prepareItems(db, mod, input);
+  const prep = await prepareItems(db, mod, input, session.role);
   if ("error" in prep) return { ok: false, error: prep.error };
   const [was, movements] = await Promise.all([savedMovements(db, id), entryMovements(session, db, before.institutionId, mod, input, id)]);
   const shortages = changeShortages(was, movements, await usableStock(db, before.institutionId, [...was, ...movements].map((m) => m.itemId), id));

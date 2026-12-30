@@ -6,6 +6,8 @@ import { formatNumber } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { validMonth } from "@/lib/ui-data";
 import { monthlyStatement } from "@/lib/statement";
+import { departmentCategories } from "@/lib/modules";
+import { departmentOf } from "@/lib/roles";
 import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
@@ -25,7 +27,11 @@ export default async function StatementPage({ searchParams }: { searchParams: Pr
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   if (!session.institutionId) return <Notice tone="alert">{t("home.noInstitution")}</Notice>;
-  const rows = (await monthlyStatement(tenantDb(session.clientId), session.institutionId, month, locale)).filter((r) => matchesSearch(q, [r.name, r.altName]));
+  // The Stock room sees only its own kinds of items (personal, cleaning, utensils…).
+  const allowed = departmentCategories(departmentOf(session.role));
+  const rows = (await monthlyStatement(tenantDb(session.clientId), session.institutionId, month, locale)).filter(
+    (r) => (!allowed || allowed.includes(r.category)) && matchesSearch(q, [r.name, r.altName]),
+  );
   const n = (v: number) => formatNumber(v, { numerals });
   const pg = paging(rows.length, pageParam(sp.page), PAGE_SIZE);
   const href = (p: number) => `/stock/statement?${new URLSearchParams({ month, ...(q ? { q } : {}), page: String(p) })}`;

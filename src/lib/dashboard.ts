@@ -8,8 +8,9 @@ import { dateToDay, dayToDate } from "./entries";
 import { round } from "./stock";
 import type { AppLocale } from "./format";
 import { mealsRecorded } from "./meals";
+import { departmentCategories } from "./modules";
+import { departmentOf } from "./roles";
 
-const DAY = 86400000;
 const DAILY_REGISTERS = ["grain", "meals", "milk", "vegetables", "fruit"] as const;
 
 // Shared by the KPI block and the charts, which render separately within one request.
@@ -35,7 +36,9 @@ export async function dashboardData(db: TenantDb, session: Session, locale: AppL
   const mealsCount = mealsRecorded(todayEntries.filter((e) => e.module === "meals")).size;
   const filledToday = new Set(todayEntries.map((e) => e.module));
   const missingToday = DAILY_REGISTERS.filter((m) => !filledToday.has(m));
-  const lowStock = stock.filter((s) => s.status !== "ok");
+  // Akshay Bhandar's dashboard: only its own (food) stock.
+  const allowed = departmentCategories(departmentOf(session.role));
+  const lowStock = stock.filter((s) => s.status !== "ok" && (!allowed || allowed.includes(s.category)));
 
   const kpis = {
     children: latestCount?.childCount ?? null,
@@ -48,25 +51,14 @@ export async function dashboardData(db: TenantDb, session: Session, locale: AppL
   return { kpis, missingToday, lowStock: lowStock.slice(0, 8), filledToday: [...filledToday] };
 }
 
-/** The admin charts (not Akshay Bhandar's kitchen registers). Loaded after the KPIs so the page appears quickly. */
-export async function dashboardCharts(db: TenantDb, session: Session, locale: AppLocale) {
+/** The admin charts: visits and donations (each department runs its own stock). Loaded after the KPIs so the page appears quickly. */
+export async function dashboardCharts(db: TenantDb, session: Session) {
   const institutionId = session.institutionId!;
   const inst = { institutionId };
   const today = todayIST();
-  const todayDate = dayToDate(today);
   const yearStart = dayToDate(`${today.slice(0, 4)}-01-01`);
-  const since12w = new Date(todayDate.getTime() - 83 * DAY);
-  // Kilogram totals: movements are grouped per item and filtered to kg items in memory, so every query runs in parallel.
-  const kg = { unit: "kg" };
 
-  const [stock, kgItems, kgMoves12w, visitsByDay, purposes, newRepeat, donationTypes, donationMonthly, recent] = await Promise.all([
-    cachedStock(session.clientId, institutionId, locale),
-    db.item.findMany({ where: kg, select: { id: true, group: true } }),
-    db.stockMovement.groupBy({
-      by: ["date", "direction", "itemId"],
-      where: { ...inst, status: "APPROVED", date: { gte: since12w }, module: { notIn: ["vegetables", "fruit"] } },
-      _sum: { qty: true },
-    }),
+  const [visitsByDay, purposes, newRepeat, donationTypes, donationMonthly, recent] = await Promise.all([
     db.visit.groupBy({ by: ["date"], where: { ...inst, date: { gte: yearStart } }, _count: { _all: true } }),
     db.visit.groupBy({ by: ["purpose"], where: { ...inst, date: { gte: yearStart } }, _count: { _all: true } }),
     Promise.all([db.visitor.count({ where: { ...inst, visitCount: 1 } }), db.visitor.count({ where: { ...inst, visitCount: { gt: 1 } } })]),
@@ -74,21 +66,6 @@ export async function dashboardCharts(db: TenantDb, session: Session, locale: Ap
     db.donation.groupBy({ by: ["date"], where: { ...inst, date: { gte: yearStart }, status: { not: "REJECTED" } }, _count: { _all: true } }),
     db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 8, include: { user: { select: { name: true } } } }),
   ]);
-  const groupOf = new Map(kgItems.map((i) => [i.id, i.group]));
-
-  // Weekly stock in vs out (kg).
-  const weekOf = (d: Date) => dateToDay(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY));
-  const weeks = new Map<string, { week: string; in: number; out: number }>();
-  for (let i = 0; i < 12; i++) {
-    const w = weekOf(new Date(since12w.getTime() + i * 7 * DAY));
-    weeks.set(w, { week: w, in: 0, out: 0 });
-  }
-  for (const r of kgMoves12w) {
-    if (!groupOf.has(r.itemId)) continue;
-    const w = weeks.get(weekOf(r.date));
-    if (w) w[r.direction === "IN" ? "in" : "out"] = round(w[r.direction === "IN" ? "in" : "out"] + (r._sum.qty ?? 0));
-  }
-
   const visitsMonthly = new Map<string, number>();
   const weekday = Array(7).fill(0) as number[];
   for (const v of visitsByDay) {
@@ -106,17 +83,6 @@ export async function dashboardCharts(db: TenantDb, session: Session, locale: Ap
   const otherCount = sortedPurposes.slice(10).reduce((s, p) => s + p.count, 0);
 
   return {
-    stockLevels: stock
-      .filter((s) => s.reorderLevel)
-      .sort((a, b) => a.balance / (a.reorderLevel || 1) - b.balance / (b.reorderLevel || 1))
-      .slice(0, 12)
-      .map((s) => ({ name: s.name, unit: s.unit, balance: s.balance, reorder: s.reorderLevel ?? 0, alert: s.status !== "ok" })),
-    daysLeft: stock
-      .filter((s) => s.daysLeft !== null)
-      .sort((a, b) => a.daysLeft! - b.daysLeft!)
-      .slice(0, 10)
-      .map((s) => ({ name: s.name, days: s.daysLeft!, alert: s.daysLeft! <= 7 })),
-    inOut: [...weeks.values()],
     visitsMonthly: [...visitsMonthly].sort().map(([month, count]) => ({ month, count })),
     weekday,
     purposes: otherCount ? [...topPurposes, { purpose: "OTHER_REST", count: otherCount }] : topPurposes,

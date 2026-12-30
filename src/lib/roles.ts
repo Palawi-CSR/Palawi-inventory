@@ -52,8 +52,12 @@ const BHANDAR_PATHS = [
 /** Every department user: their dashboard, the material sent to them, notifications and their own settings. */
 const DEPARTMENT_PATHS = ["/", "/receive", "/notifications", "/settings", "/api/notifications"];
 
-/** The Stock room user also keeps its registers (what is given out and used) and sees its stock. */
-const STOCK_ROOM_PATHS = [...DEPARTMENT_PATHS, ...STOCK_ROOM_MODULES.map((m) => `/registers/${m}`), "/stock"];
+/**
+ * The Stock room (maintenance) user also keeps its registers (what is given out and used), Stock in (what comes in),
+ * and its stock balances and monthly statement.
+ */
+const STOCK_ROOM_PAGES = [...STOCK_ROOM_MODULES.map((m) => `/registers/${m}`), "/registers/purchase", "/stock"];
+const STOCK_ROOM_PATHS = [...DEPARTMENT_PATHS, ...STOCK_ROOM_PAGES];
 
 /**
  * The store user works the central inventory only: the dashboard and its four pages (incoming material, internal
@@ -61,8 +65,18 @@ const STOCK_ROOM_PATHS = [...DEPARTMENT_PATHS, ...STOCK_ROOM_MODULES.map((m) => 
  */
 const STORE_PATHS = ["/", "/incoming", "/transfers", "/purchases", "/reports", "/notifications", "/settings", "/api/notifications"];
 
-/** Akshay Bhandar's own pages, and accepting material: the admin does not see them (each department has its user). */
-const BHANDAR_ONLY_PATHS = [...BHANDAR_MODULES.map((m) => `/registers/${m}`), "/sahbhojan", "/donations", "/cylinders", "/receive"];
+/**
+ * Pages the admin does not see: Akshay Bhandar's and the Stock room's registers (each department runs its own), and
+ * accepting material. The admin does see all the stock (balances, item ledgers, monthly statement) of every department.
+ */
+const ADMIN_HIDDEN_PATHS = [
+  ...BHANDAR_MODULES.map((m) => `/registers/${m}`),
+  "/sahbhojan",
+  "/donations",
+  "/cylinders",
+  "/receive",
+  ...STOCK_ROOM_PAGES.filter((p) => p !== "/stock"),
+];
 
 const under = (pathname: string, paths: readonly string[]) =>
   paths.some((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`)));
@@ -73,7 +87,7 @@ const REMOVED_PATHS = ["/registers/expenses"];
 /** Whether a role may open a page. Pages also check what each role may do on them. */
 export function canOpen(role: Role, pathname: string): boolean {
   if (under(pathname, REMOVED_PATHS)) return false;
-  if (role === "ADMIN") return !under(pathname, BHANDAR_ONLY_PATHS);
+  if (role === "ADMIN") return !under(pathname, ADMIN_HIDDEN_PATHS);
   if (role === "STORE_USER") return under(pathname, STORE_PATHS);
   // A department user opens a single transfer to accept it; the page itself checks it was sent to their department.
   if (pathname.startsWith("/transfers/")) return true;

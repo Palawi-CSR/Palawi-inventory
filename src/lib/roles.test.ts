@@ -20,20 +20,20 @@ test("store user opens only the dashboard and the four central inventory pages",
   }
 });
 
-test("admin does not see the Akshay Bhandar pages", () => {
-  for (const p of ["/", "/incoming", "/transfers/abc", "/purchases", "/reports", "/registers/personal", "/registers/purchase/1", "/registers/adjustment", "/stock", "/admin/users", "/audit", "/registers/grainx"]) {
+test("admin does not see the Akshay Bhandar or Stock room registers, but sees all stock", () => {
+  for (const p of ["/", "/incoming", "/transfers/abc", "/purchases", "/reports", "/registers/adjustment", "/items", "/admin/users", "/audit", "/registers/grainx", "/stock", "/stock/statement", "/stock/abc"]) {
     assert.equal(canOpen("ADMIN", p), true, p);
   }
-  for (const p of ["/registers/grain", "/registers/meals/new", "/registers/milk", "/registers/vegetables/1", "/registers/fruit", "/sahbhojan", "/sahbhojan/x", "/donations", "/cylinders/new", "/receive"]) {
+  for (const p of ["/registers/grain", "/registers/meals/new", "/registers/milk", "/registers/vegetables/1", "/registers/fruit", "/sahbhojan", "/sahbhojan/x", "/donations", "/cylinders/new", "/receive", "/registers/personal", "/registers/cleaning/1", "/registers/utensils", "/registers/purchase/1"]) {
     assert.equal(canOpen("ADMIN", p), false, p);
   }
 });
 
-test("Stock room user keeps its registers, its stock and the material sent to it", () => {
-  for (const p of ["/", "/receive", "/registers/personal", "/registers/cleaning/new", "/registers/utensils/1/edit", "/stock", "/stock/abc", "/transfers/abc", "/notifications", "/settings", "/api/notifications/popup"]) {
+test("Stock room user keeps its registers, Stock in, its stock and the material sent to it", () => {
+  for (const p of ["/", "/receive", "/registers/personal", "/registers/cleaning/new", "/registers/utensils/1/edit", "/registers/purchase", "/registers/purchase/new", "/stock", "/stock/abc", "/stock/statement", "/transfers/abc", "/notifications", "/settings", "/api/notifications/popup"]) {
     assert.equal(canOpen("STOCK_ROOM_USER", p), true, p);
   }
-  for (const p of ["/incoming", "/transfers", "/purchases", "/reports", "/registers/grain", "/registers/expenses", "/registers/purchase", "/sahbhojan", "/cylinders", "/admin/users", "/items"]) {
+  for (const p of ["/incoming", "/transfers", "/purchases", "/reports", "/registers/grain", "/registers/expenses", "/registers/adjustment", "/sahbhojan", "/cylinders", "/admin/users", "/items"]) {
     assert.equal(canOpen("STOCK_ROOM_USER", p), false, p);
   }
 });
