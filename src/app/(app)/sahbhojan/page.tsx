@@ -13,7 +13,7 @@ import { Badge, Card, CardTitle, Notice, PageHeader } from "@/components/ui/card
 import { DataTable } from "@/components/ui/table";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
-import { dayToDate } from "@/lib/entries";
+import { dateToDay, dayToDate } from "@/lib/entries";
 import { MonthNav, monthLabel } from "@/components/month-nav";
 import { Pager, pageParam, paging } from "@/components/pager";
 import { RemindersCard } from "./reminders-card";
@@ -29,6 +29,14 @@ const FOLLOW_TONE = { DUE: "alert", BOOKED: "ok", DECLINED: "neutral" } as const
 
 const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000);
+/** The same day a year earlier (29 Feb becomes 28 Feb). */
+function yearBefore(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(y - 1, m, 0)).getUTCDate();
+  return new Date(Date.UTC(y - 1, m - 1, Math.min(d, last))).toISOString().slice(0, 10);
+}
+const addDaysTo = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const LAST_YEAR_MAX = 200;
 
 type Sp = { month?: string; from?: string; to?: string; done?: string; page?: string };
 
@@ -55,10 +63,24 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
   const rangeLabel = from && to ? `${day(from)} – ${day(to)}` : from ? t("sahbhojan.filter.fromOnly", { date: day(from) }) : to ? t("sahbhojan.filter.toOnly", { date: day(to) }) : "";
   const total = await db.sahbhojan.count({ where: monthWhere });
   const pg = paging(total, pageParam(page), 25);
-  const [rows, rem] = await Promise.all([
+  // The same period last year: who gave a meal then (not cancelled), so they can be called to give again. An open end
+  // of the range is taken as one month from the other end.
+  const periodStart = byRange ? (from ?? addDaysTo(to!, -30)) : `${month}-01`;
+  const periodEnd = byRange ? (to ?? addDaysTo(from!, 30)) : addDaysTo(dateToDay(end), -1);
+  const lastStart = yearBefore(periodStart);
+  const lastEnd = yearBefore(periodEnd);
+  const [rows, rem, lastYear, bookedNow] = await Promise.all([
     db.sahbhojan.findMany({ where: monthWhere, orderBy: [{ date: "asc" }, { createdAt: "asc" }], skip: pg.skip, take: pg.take }),
     sahbhojanReminders(db, session.institutionId, today),
+    db.sahbhojan.findMany({
+      where: { ...where, status: { not: "CANCELLED" }, date: { gte: dayToDate(lastStart), lt: nextDay(lastEnd) } },
+      orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+      take: LAST_YEAR_MAX,
+    }),
+    // Donors (by mobile) who already have a booking in the period being looked at.
+    db.sahbhojan.findMany({ where: { ...monthWhere, status: { not: "CANCELLED" } }, select: { mobile: true } }),
   ]);
+  const alreadyBooked = new Set(bookedNow.map((b) => b.mobile));
   const doneText: Record<string, string> = {
     served: t("sahbhojan.served"),
     cancelled: t("sahbhojan.cancelled"),
@@ -156,6 +178,50 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
           />
         </Card>
         <Pager page={pg.current} pages={pg.pages} total={total} numerals={numerals} href={(n) => `/sahbhojan?${new URLSearchParams({ ...query, page: String(n) })}`} />
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <CardTitle>{t("sahbhojan.lastYear.title")}</CardTitle>
+          <p className="text-ink-muted">{t("sahbhojan.lastYear.intro", { from: day(lastStart), to: day(lastEnd) })}</p>
+        </div>
+        <Card className="p-0 sm:p-0">
+          <DataTable
+            empty={t("sahbhojan.lastYear.none")}
+            columns={[t("sahbhojan.date"), t("sahbhojan.donorName"), t("sahbhojan.mobile"), t("sahbhojan.reason"), t("sahbhojan.meal"), t("sahbhojan.lastYear.thisYear")]}
+            rows={lastYear.map((r) => ({
+              key: r.id,
+              cells: [
+                formatDate(r.date, { numerals }),
+                <Link key="n" href={`/sahbhojan/${r.id}`} className="font-medium text-primary-800 hover:underline">
+                  {r.donorName}
+                </Link>,
+                <a key="m" href={`tel:+91${r.mobile}`} className="whitespace-nowrap hover:underline">
+                  {r.mobile}
+                </a>,
+                <span key="r" className="block max-w-xs text-sm">
+                  {t(`sahbhojan.reasons.${r.reason}`)}
+                  {r.reasonNote && <span className="block text-ink-muted">{r.reasonNote}</span>}
+                </span>,
+                mealLabel(t, r),
+                alreadyBooked.has(r.mobile) ? (
+                  <Badge key="b" tone="ok">
+                    {t("sahbhojan.lastYear.booked")}
+                  </Badge>
+                ) : canAct ? (
+                  <Link key="b" href={`/sahbhojan/new?from=${r.id}`} className={buttonVariants({ size: "sm" })}>
+                    {t("sahbhojan.bookAgain")}
+                  </Link>
+                ) : (
+                  <Badge key="b" tone="pending">
+                    {t("sahbhojan.lastYear.notBooked")}
+                  </Badge>
+                ),
+              ],
+            }))}
+          />
+        </Card>
+        {lastYear.length === LAST_YEAR_MAX && <p className="text-sm text-ink-muted">{t("sahbhojan.lastYear.more", { count: LAST_YEAR_MAX })}</p>}
       </section>
     </div>
   );
