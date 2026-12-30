@@ -29,14 +29,20 @@ const FOLLOW_TONE = { DUE: "alert", BOOKED: "ok", DECLINED: "neutral" } as const
 
 const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000);
-/** The same day a year earlier (29 Feb becomes 28 Feb). */
-function yearBefore(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  const last = new Date(Date.UTC(y - 1, m, 0)).getUTCDate();
-  return new Date(Date.UTC(y - 1, m - 1, Math.min(d, last))).toISOString().slice(0, 10);
-}
 const addDaysTo = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const LAST_YEAR_MAX = 200;
+const EARLIER_MAX = 300;
+
+/**
+ * Whether a day (any year) falls on the same dates as the period, by day and month: 1–15 Jan matches 1–15 Jan of
+ * every year. A period over the year end (25 Dec – 5 Jan) wraps; a period of a year or more matches every day.
+ */
+function sameDates(day: string, start: string, end: string): boolean {
+  if (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`) >= 365 * 86400000) return true;
+  const md = day.slice(5);
+  const a = start.slice(5);
+  const b = end.slice(5);
+  return a <= b ? md >= a && md <= b : md >= a || md <= b;
+}
 
 type Sp = { month?: string; from?: string; to?: string; done?: string; page?: string };
 
@@ -63,23 +69,29 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
   const rangeLabel = from && to ? `${day(from)} – ${day(to)}` : from ? t("sahbhojan.filter.fromOnly", { date: day(from) }) : to ? t("sahbhojan.filter.toOnly", { date: day(to) }) : "";
   const total = await db.sahbhojan.count({ where: monthWhere });
   const pg = paging(total, pageParam(page), 25);
-  // The same period last year: who gave a meal then (not cancelled), so they can be called to give again. An open end
-  // of the range is taken as one month from the other end.
+  // Every sahbhojan given on the same dates in earlier years (not cancelled), so those donors can be called to give
+  // again. An open end of the range is taken as one month from the other end.
   const periodStart = byRange ? (from ?? addDaysTo(to!, -30)) : `${month}-01`;
   const periodEnd = byRange ? (to ?? addDaysTo(from!, 30)) : addDaysTo(dateToDay(end), -1);
-  const lastStart = yearBefore(periodStart);
-  const lastEnd = yearBefore(periodEnd);
-  const [rows, rem, lastYear, bookedNow] = await Promise.all([
+  const [rows, rem, before, bookedNow] = await Promise.all([
     db.sahbhojan.findMany({ where: monthWhere, orderBy: [{ date: "asc" }, { createdAt: "asc" }], skip: pg.skip, take: pg.take }),
     sahbhojanReminders(db, session.institutionId, today),
+    // Only what is needed to match by day and month (the register is small: a few meals a week).
     db.sahbhojan.findMany({
-      where: { ...where, status: { not: "CANCELLED" }, date: { gte: dayToDate(lastStart), lt: nextDay(lastEnd) } },
-      orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-      take: LAST_YEAR_MAX,
+      where: { ...where, status: { not: "CANCELLED" }, date: { lt: dayToDate(periodStart) } },
+      select: { id: true, date: true },
     }),
     // Donors (by mobile) who already have a booking in the period being looked at.
     db.sahbhojan.findMany({ where: { ...monthWhere, status: { not: "CANCELLED" } }, select: { mobile: true } }),
   ]);
+  const earlierIds = before.filter((r) => sameDates(dateToDay(r.date), periodStart, periodEnd)).map((r) => r.id);
+  const earlierAll = earlierIds.length ? await db.sahbhojan.findMany({ where: { id: { in: earlierIds } } }) : [];
+  // By day and month within the period (from its first day, across the year end too), newest year first on the same day.
+  const order = (d: Date) => {
+    const md = dateToDay(d).slice(5);
+    return md >= periodStart.slice(5) ? md : `~${md}`;
+  };
+  const earlier = earlierAll.sort((a, b) => order(a.date).localeCompare(order(b.date)) || b.date.getTime() - a.date.getTime()).slice(0, EARLIER_MAX);
   const alreadyBooked = new Set(bookedNow.map((b) => b.mobile));
   const doneText: Record<string, string> = {
     served: t("sahbhojan.served"),
@@ -183,13 +195,13 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
       <section className="space-y-3">
         <div>
           <CardTitle>{t("sahbhojan.lastYear.title")}</CardTitle>
-          <p className="text-ink-muted">{t("sahbhojan.lastYear.intro", { from: day(lastStart), to: day(lastEnd) })}</p>
+          <p className="text-ink-muted">{t("sahbhojan.lastYear.intro", { period: rangeLabel || monthLabel(month, numerals) })}</p>
         </div>
         <Card className="p-0 sm:p-0">
           <DataTable
             empty={t("sahbhojan.lastYear.none")}
             columns={[t("sahbhojan.date"), t("sahbhojan.donorName"), t("sahbhojan.mobile"), t("sahbhojan.reason"), t("sahbhojan.meal"), t("sahbhojan.lastYear.thisYear")]}
-            rows={lastYear.map((r) => ({
+            rows={earlier.map((r) => ({
               key: r.id,
               cells: [
                 formatDate(r.date, { numerals }),
@@ -221,7 +233,7 @@ export default async function SahbhojanPage({ searchParams }: { searchParams: Pr
             }))}
           />
         </Card>
-        {lastYear.length === LAST_YEAR_MAX && <p className="text-sm text-ink-muted">{t("sahbhojan.lastYear.more", { count: LAST_YEAR_MAX })}</p>}
+        {earlierAll.length > EARLIER_MAX && <p className="text-sm text-ink-muted">{t("sahbhojan.lastYear.more", { count: EARLIER_MAX })}</p>}
       </section>
     </div>
   );
