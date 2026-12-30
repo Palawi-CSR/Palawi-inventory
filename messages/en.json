@@ -775,10 +775,10 @@
       "toOnly": "Up to {date}"
     },
     "lastYear": {
-      "title": "Gave in this period last year",
-      "intro": "Donors who gave a meal between {from} and {to}. Call them and book again.",
-      "none": "No one gave a meal in this period last year.",
-      "thisYear": "This year",
+      "title": "Gave on these dates in earlier years",
+      "intro": "Every sahbhojan given on the same dates as {period} in earlier years. Call them and book again.",
+      "none": "No one gave a meal on these dates in earlier years.",
+      "thisYear": "This time",
       "booked": "Already booked",
       "notBooked": "Not booked yet",
       "more": "Showing the first {count}. Choose a shorter period to see the rest."
