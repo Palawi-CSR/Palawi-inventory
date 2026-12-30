@@ -10,7 +10,8 @@ import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Nav, type NavItem } from "@/components/nav";
 import { Bell } from "lucide-react";
-import { bhandarWaitingWhere, notificationWhere, syncDepartmentDecisions, syncGateArrivals } from "@/lib/transfers";
+import { notificationWhere, syncDepartmentDecisions, syncGateArrivals, waitingWhere } from "@/lib/transfers";
+import { departmentOf } from "@/lib/roles";
 import { TransferPopup } from "@/components/transfer-popup";
 import { gateEnabled } from "@/lib/gate-source";
 
@@ -21,8 +22,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const db = tenantDb(session.clientId);
 
   const isBhandar = session.role === "BHANDAR_USER";
+  // Department users (Akshay Bhandar, Stock room, Swagat Kaksha, PHP Office) accept what the store sends them.
+  const myDepartment = departmentOf(session.role);
   const hasGate = await gateEnabled(session.clientId);
-  if (hasGate && !isBhandar) {
+  if (hasGate && !myDepartment) {
     // New gate arrivals, and approvals / rejections made in the SRP / MedTrack / School applications: checked after
     // the page has been sent, so no page waits on the other databases (the next page shows what they found).
     const clientId = session.clientId;
@@ -35,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     session.institutionId ? db.institution.findFirst({ where: { id: session.institutionId } }) : null,
     // The bell counts unread notifications of the last 60 days (a count that does not grow with years of history).
     db.notification.count({ where: { ...notificationWhere(session), createdAt: { gte: new Date(Date.now() - 60 * 86400000) }, NOT: { readBy: { has: session.userId } } } }),
-    isBhandar ? db.transfer.count({ where: bhandarWaitingWhere }) : 0,
+    myDepartment ? db.transfer.count({ where: waitingWhere(myDepartment) }) : 0,
   ]);
 
   const isAdmin = session.role === "ADMIN";
@@ -60,8 +63,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
     { href: "/settings", label: t("nav.settings"), icon: "settings" },
   ];
-  const items: NavItem[] = isBhandar ? bhandarItems : [
+  // Other department users: the material sent to them; the Stock room also keeps its registers and stock.
+  const deptGroup = myDepartment ? t(`departments.${myDepartment}`) : "";
+  const departmentItems: NavItem[] = [
     { href: "/", label: t("nav.dashboard"), icon: "home" },
+    { href: "/receive", label: t("receive.title"), icon: "inbox", group: deptGroup, badge: waiting },
+    ...(session.role === "STOCK_ROOM_USER"
+      ? ([
+          { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: deptGroup },
+          { href: "/registers/cleaning", label: t("modules.cleaning"), icon: "spray", group: deptGroup },
+          { href: "/registers/utensils", label: t("modules.utensils"), icon: "book", group: deptGroup },
+          { href: "/stock", label: t("stock.title"), icon: "boxes", group: deptGroup },
+        ] as NavItem[])
+      : []),
+    { href: "/settings", label: t("nav.settings"), icon: "settings" },
+  ];
+  // Central inventory: the store user's whole menu, and the top of the admin's.
+  const inventoryItems: NavItem[] = [
     ...(hasGate
       ? ([
           { href: "/incoming", label: t("incoming.title"), icon: "inbox", group: inventory },
@@ -70,33 +88,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       : []),
     { href: "/purchases", label: t("purchases.title"), icon: "cart", group: inventory },
     { href: "/reports", label: t("reports.title"), icon: "report", group: inventory },
-    // Akshay Bhandar (the kitchen store): everything about food.
-    { href: "/registers/grain", label: t("modules.grain"), icon: "wheat", group: bhandar },
-    { href: "/registers/meals", label: t("modules.meals"), icon: "meal", group: bhandar },
-    { href: "/registers/milk", label: t("modules.milk"), icon: "milk", group: bhandar },
-    { href: "/registers/vegetables", label: t("modules.vegetables"), icon: "carrot", group: bhandar },
-    { href: "/registers/fruit", label: t("modules.fruit"), icon: "apple", group: bhandar },
-    { href: "/sahbhojan", label: t("nav.sahbhojan"), icon: "handPlatter", group: bhandar },
-    { href: "/cylinders", label: t("nav.cylinders"), icon: "flame", group: bhandar },
+  ];
+  const storeItems: NavItem[] = [
+    { href: "/", label: t("nav.dashboard"), icon: "home" },
+    ...inventoryItems,
+    { href: "/settings", label: t("nav.settings"), icon: "settings" },
+  ];
+  // The admin: everything except Akshay Bhandar's pages (the kitchen store is run by its own user).
+  const items: NavItem[] = isBhandar ? bhandarItems : myDepartment ? departmentItems : !isAdmin ? storeItems : [
+    { href: "/", label: t("nav.dashboard"), icon: "home" },
+    ...inventoryItems,
     { href: "/registers/personal", label: t("modules.personal"), icon: "shirt", group: reg },
     { href: "/registers/cleaning", label: t("modules.cleaning"), icon: "spray", group: reg },
     { href: "/registers/utensils", label: t("modules.utensils"), icon: "book", group: reg },
-    { href: "/registers/expenses", label: t("modules.expenses"), icon: "rupee", group: reg },
     // Visits are recorded in the Gate Register app; this app's own gate pages stay for clients without it.
     ...(hasGate ? [] : ([{ href: "/gate", label: t("modules.gate"), icon: "door", group: reg }] as NavItem[])),
     { href: "/stock", label: t("stock.title"), icon: "boxes", group: stock },
     { href: "/registers/purchase", label: t("modules.purchase"), icon: "packagePlus", group: stock },
     { href: "/stock/statement", label: t("nav.statement"), icon: "calendar", group: stock },
-    ...(isAdmin
-      ? ([
-          { href: "/registers/adjustment", label: t("modules.adjustment"), icon: "scale", group: admin },
-          { href: "/items", label: t("nav.items"), icon: "list", group: admin },
-          { href: "/imports", label: t("nav.imports"), icon: "upload", group: admin },
-          { href: "/admin/institutions", label: t("nav.institutions"), icon: "building", group: t("nav.administration") },
-          { href: "/admin/users", label: t("nav.users"), icon: "users", group: t("nav.administration") },
-          { href: "/audit", label: t("nav.audit"), icon: "history", group: t("nav.administration") },
-        ] as NavItem[])
-      : []),
+    { href: "/registers/adjustment", label: t("modules.adjustment"), icon: "scale", group: admin },
+    { href: "/items", label: t("nav.items"), icon: "list", group: admin },
+    { href: "/imports", label: t("nav.imports"), icon: "upload", group: admin },
+    { href: "/admin/institutions", label: t("nav.institutions"), icon: "building", group: admin },
+    { href: "/admin/users", label: t("nav.users"), icon: "users", group: admin },
+    { href: "/audit", label: t("nav.audit"), icon: "history", group: admin },
     { href: "/settings", label: t("nav.settings"), icon: "settings" },
   ];
 
@@ -140,11 +155,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main id="main" className="min-w-0 flex-1">
           {children}
         </main>
-        {isBhandar && (
+        {myDepartment && (
           <TransferPopup
             labels={{
               title: t("receive.popupTitle"),
-              intro: t("receive.popupIntro"),
+              intro: t("receive.popupIntro", { department: t(`departments.${myDepartment}`) }),
               open: t("receive.open"),
               openAll: t("receive.openAll"),
               later: t("receive.later"),

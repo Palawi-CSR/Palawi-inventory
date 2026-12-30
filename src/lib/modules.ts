@@ -96,7 +96,12 @@ export function toItemUnit(qty: number, entered: string | null | undefined, item
   const factor = entered ? UNIT_ALTERNATIVES[itemUnit]?.[entered] : undefined;
   return factor ? Math.round(qty * factor * 1e6) / 1e6 : qty;
 }
-/** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
+/** Kinds of items the Stock room keeps (what its personal items, cleaning and utensils registers give out), plus Other. */
+export const STOCK_ROOM_CATEGORIES = ["PERSONAL", "CLEANING", "UTENSIL", "BEDDING", "STATIONERY", "OTHER"] as const;
+/** The item kinds a department keeps in stock; null = any (Akshay Bhandar, the admin). */
+export function departmentCategories(department: string | null): readonly string[] | null {
+  return department === "STOCK_ROOM" ? STOCK_ROOM_CATEGORIES : null;
+}/** Value of the "Other" choice in drop-downs; the typed text is sent alongside. */
 export const OTHER = "OTHER";
 /**
  * Milk is a stock item: the milk register (and milk accepted from the gate) adds to it, and milk used is recorded in
@@ -110,10 +115,12 @@ export const MEALS = ["breakfast", "lunch", "snack", "dinner"] as const;
 const FOOD = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "PROVISIONS", "VEGETABLE", "FRUIT"] as const;
 
 const PROVISIONS = ["GRAIN", "PULSES", "SPICES", "OIL", "DAIRY", "FUEL", "PROVISIONS"] as const;
-// The store user records; the admin views, approves, rejects and unlocks (stock adjustments are the admin's own).
+// The admin views (stock adjustments are the admin's own). Each department records in its own registers.
 const STORE: readonly Role[] = ["STORE_USER"];
-// Akshay Bhandar's registers: its own user records them too.
-const BHANDAR: readonly Role[] = ["STORE_USER", "BHANDAR_USER"];
+// Akshay Bhandar's registers: its own user records them.
+const BHANDAR: readonly Role[] = ["BHANDAR_USER"];
+// Stock room, maintenance, Matruvan & clothes: personal items given out, cleaning material and utensils used.
+const STOCK_ROOM: readonly Role[] = ["STOCK_ROOM_USER"];
 
 export const MODULES: Record<ModuleKey, ModuleConfig> = {
   grain: {
@@ -183,7 +190,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: true,
     header: [],
     lineExtras: ["acknowledged", "note"],
-    createRoles: STORE,
+    createRoles: STOCK_ROOM,
     listed: true,
   },
   cleaning: {
@@ -197,7 +204,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
       { name: "medicalOfficerDate", type: "date", adminOnly: true },
     ],
     lineExtras: ["note"],
-    createRoles: STORE,
+    createRoles: STOCK_ROOM,
     listed: true,
   },
   utensils: {
@@ -208,7 +215,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     childCount: false,
     header: [{ name: "issuedTo", type: "text" }],
     lineExtras: ["note"],
-    createRoles: STORE,
+    createRoles: STOCK_ROOM,
     listed: true,
   },
   expenses: {

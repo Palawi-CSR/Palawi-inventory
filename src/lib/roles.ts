@@ -1,12 +1,36 @@
 // Roles and what each may open. Pure and edge-safe: the middleware, the server and the client all use it.
 
-export const ROLES = ["STORE_USER", "BHANDAR_USER", "ADMIN"] as const;
+export const ROLES = ["STORE_USER", "BHANDAR_USER", "STOCK_ROOM_USER", "SWAGAT_USER", "OFFICE_USER", "ADMIN"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const isRole = (v: unknown): v is Role => (ROLES as readonly unknown[]).includes(v);
 
 /** Registers kept by Akshay Bhandar (the kitchen store). */
 export const BHANDAR_MODULES = ["grain", "meals", "milk", "vegetables", "fruit"] as const;
+/** Registers kept by the Stock room (stock room, maintenance, Matruvan & clothes): what they give out and use. */
+export const STOCK_ROOM_MODULES = ["personal", "cleaning", "utensils"] as const;
+
+/**
+ * Departments with a login of their own, and that login's role. Material sent to them waits until their user
+ * accepts or refuses it. (SRP, MedTrack and the School decide in their own applications.)
+ */
+export const DEPARTMENT_ROLES = {
+  AKSHAY_BHANDAR: "BHANDAR_USER",
+  STOCK_ROOM: "STOCK_ROOM_USER",
+  SWAGAT_KAKSHA: "SWAGAT_USER",
+  PHP_OFFICE: "OFFICE_USER",
+} as const satisfies Record<string, Role>;
+export type LoginDepartment = keyof typeof DEPARTMENT_ROLES;
+export const LOGIN_DEPARTMENTS = Object.keys(DEPARTMENT_ROLES) as LoginDepartment[];
+
+/** The department a department user works for (null for the store user and the admin). */
+export function departmentOf(role: Role): LoginDepartment | null {
+  return LOGIN_DEPARTMENTS.find((d) => DEPARTMENT_ROLES[d] === role) ?? null;
+}
+
+/** Departments whose accepted material goes into this app's stock (the others only confirm what arrived). */
+export const STOCK_DEPARTMENTS = ["AKSHAY_BHANDAR", "STOCK_ROOM"] as const;
+export const keepsStock = (department: string) => (STOCK_DEPARTMENTS as readonly string[]).includes(department);
 
 /**
  * The Akshay Bhandar user works only in the kitchen store: its registers, Sahbhojan, gas cylinders, the material
@@ -25,17 +49,46 @@ const BHANDAR_PATHS = [
   "/api/notifications",
 ];
 
-/** Whether a role may open a page. Only the Akshay Bhandar user is limited here; pages check the rest themselves. */
+/** Every department user: their dashboard, the material sent to them, notifications and their own settings. */
+const DEPARTMENT_PATHS = ["/", "/receive", "/notifications", "/settings", "/api/notifications"];
+
+/** The Stock room user also keeps its registers (what is given out and used) and sees its stock. */
+const STOCK_ROOM_PATHS = [...DEPARTMENT_PATHS, ...STOCK_ROOM_MODULES.map((m) => `/registers/${m}`), "/stock"];
+
+/**
+ * The store user works the central inventory only: the dashboard and its four pages (incoming material, internal
+ * transfers, purchases, reports), plus notifications and their own settings.
+ */
+const STORE_PATHS = ["/", "/incoming", "/transfers", "/purchases", "/reports", "/notifications", "/settings", "/api/notifications"];
+
+/** Akshay Bhandar's own pages, and accepting material: the admin does not see them (each department has its user). */
+const BHANDAR_ONLY_PATHS = [...BHANDAR_MODULES.map((m) => `/registers/${m}`), "/sahbhojan", "/donations", "/cylinders", "/receive"];
+
+const under = (pathname: string, paths: readonly string[]) =>
+  paths.some((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`)));
+
+/** Registers taken out of use (2026-12-30: Expenses). Their saved entries stay in the database, but no one opens them. */
+const REMOVED_PATHS = ["/registers/expenses"];
+
+/** Whether a role may open a page. Pages also check what each role may do on them. */
 export function canOpen(role: Role, pathname: string): boolean {
-  if (role !== "BHANDAR_USER") return true;
-  // A single transfer is opened to accept it; the page itself checks it was sent to Akshay Bhandar.
+  if (under(pathname, REMOVED_PATHS)) return false;
+  if (role === "ADMIN") return !under(pathname, BHANDAR_ONLY_PATHS);
+  if (role === "STORE_USER") return under(pathname, STORE_PATHS);
+  // A department user opens a single transfer to accept it; the page itself checks it was sent to their department.
   if (pathname.startsWith("/transfers/")) return true;
-  return BHANDAR_PATHS.some((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`)));
+  if (role === "BHANDAR_USER") return under(pathname, BHANDAR_PATHS);
+  if (role === "STOCK_ROOM_USER") return under(pathname, STOCK_ROOM_PATHS);
+  return under(pathname, DEPARTMENT_PATHS);
 }
 
-/** Who accepts material sent to a department: Akshay Bhandar's own user, the store user for the others (for now). */
+/**
+ * Who accepts material sent to a department: the department's own user when it has a login, the store user for the
+ * others (SRP, MedTrack and the School then decide in their own applications).
+ */
 export function canReceiveFor(role: Role, department: string): boolean {
-  return department === "AKSHAY_BHANDAR" ? role === "BHANDAR_USER" : role === "STORE_USER";
+  const own = DEPARTMENT_ROLES[department as LoginDepartment];
+  return own ? role === own : role === "STORE_USER";
 }
 
 /**
@@ -44,5 +97,5 @@ export function canReceiveFor(role: Role, department: string): boolean {
  */
 export const handlesInventory = (role: Role) => role === "STORE_USER" || role === "ADMIN";
 
-/** Who records in the Akshay Bhandar registers, Sahbhojan and gas cylinders. */
-export const recordsBhandar = (role: Role) => role === "STORE_USER" || role === "BHANDAR_USER";
+/** Who records in the Akshay Bhandar registers, Sahbhojan and gas cylinders: its own user. */
+export const recordsBhandar = (role: Role) => role === "BHANDAR_USER";

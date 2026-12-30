@@ -15,6 +15,12 @@ enum Role {
   STORE_USER
   // Akshay Bhandar (kitchen store): its registers, and accepting material sent to it.
   BHANDAR_USER
+  // Stock room, maintenance, Matruvan & clothes: its registers (personal items, cleaning, utensils), and accepting material sent to it.
+  STOCK_ROOM_USER
+  // Swagat Kaksha (reception): accepting material sent to it.
+  SWAGAT_USER
+  // PHP Office (Karyalay): accepting material sent to it.
+  OFFICE_USER
   ADMIN
 }
 

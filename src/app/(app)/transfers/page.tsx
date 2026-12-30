@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
 import { tenantDb } from "@/lib/tenant";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatNumber, localText } from "@/lib/format";
+import { gateDonors } from "@/lib/gate-source";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { monthRange, validMonth } from "@/lib/ui-data";
 import { unitLabel } from "@/lib/units";
@@ -31,7 +32,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
   const department = isDepartment(sp.department) ? sp.department : null;
   const status = (TRANSFER_STATUSES as readonly string[]).includes(sp.status ?? "") ? sp.status! : null;
   const t = await getTranslations();
-  const { numerals } = await getFormatPrefs();
+  const { locale, numerals } = await getFormatPrefs();
   const db = tenantDb(session.clientId);
   const { start, end } = monthRange(month);
 
@@ -44,6 +45,18 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
   ]);
   const num = (n: number) => formatNumber(n, { numerals });
 
+  // "From": the donor's name for a gate donation, who bought it for a purchase (read once for the whole page).
+  const gateIds = list.filter((tr) => !tr.purchaseId && tr.gateEntryId).map((tr) => tr.gateEntryId!);
+  const purchaseIds = [...new Set(list.filter((tr) => tr.purchaseId).map((tr) => tr.purchaseId!))];
+  const [donors, buyers] = await Promise.all([
+    gateDonors(gateIds).catch((e) => {
+      console.error("Gate read failed", e);
+      return new Map<string, string>();
+    }),
+    purchaseIds.length ? db.purchase.findMany({ where: { id: { in: purchaseIds }, deletedAt: undefined }, select: { id: true, boughtBy: true } }) : [],
+  ]);
+  const boughtBy = new Map(buyers.map((p) => [p.id, p.boughtBy]));
+
   const rows = await Promise.all(
     list.map(async (tr) => {
       const unit = unitLabel(t, tr.unit);
@@ -55,8 +68,12 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
             {formatDate(tr.sentAt, { numerals })}
           </Link>,
           tr.purchaseId ? (
-            <Link key="g" href={`/purchases/${tr.purchaseId}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
-              {t("transfers.fromPurchase")}
+            <Link key="g" href={`/purchases/${tr.purchaseId}`} className="text-primary-700 underline-offset-2 hover:underline">
+              {boughtBy.get(tr.purchaseId) ? t("transfers.boughtByName", { name: localText(boughtBy.get(tr.purchaseId)!, locale) }) : t("transfers.fromPurchase")}
+            </Link>
+          ) : tr.gateEntryId ? (
+            <Link key="g" href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">
+              {donors.get(tr.gateEntryId) ? localText(donors.get(tr.gateEntryId)!, locale) : tr.gateRef ?? "—"}
             </Link>
           ) : (
             tr.gateRef ?? "—"

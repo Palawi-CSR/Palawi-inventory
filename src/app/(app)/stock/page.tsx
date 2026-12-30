@@ -6,7 +6,8 @@ import { tenantDb } from "@/lib/tenant";
 import { formatNumber } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { stockRows } from "@/lib/stock-view";
-import { CATEGORIES, MODULES } from "@/lib/modules";
+import { CATEGORIES, departmentCategories, MODULES } from "@/lib/modules";
+import { departmentOf } from "@/lib/roles";
 import { Card, Notice, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
@@ -30,7 +31,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const category = CATEGORIES.find((c) => c === sp.category);
   const q = (sp.q ?? "").trim().slice(0, 100);
   if (!session.institutionId) return <Notice tone="alert">{t("home.noInstitution")}</Notice>;
-  const all = await stockRows(tenantDb(session.clientId), session.institutionId, locale);
+  // The Stock room sees only its own kinds of items (personal, cleaning, utensils…).
+  const allowed = departmentCategories(departmentOf(session.role));
+  const all = (await stockRows(tenantDb(session.clientId), session.institutionId, locale)).filter((r) => !allowed || allowed.includes(r.category));
   // Search by Marathi or English name (typed or spoken) within the chosen category.
   const rows = all.filter((r) => (!category || r.category === category) && matchesSearch(q, [r.name, r.altName]));
   const cats = [...new Set(all.map((r) => r.category))];
@@ -51,10 +54,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
               {t("stock.addPurchase")}
             </Link>
           )}
-          <Link href="/stock/statement" className={buttonVariants({ variant: "outline" })}>
-            <CalendarRange size={18} aria-hidden />
-            {t("stock.statement")}
-          </Link>
+          {/* The month statement lists every item, so it is not offered to the Stock room. */}
+          {!allowed && (
+            <Link href="/stock/statement" className={buttonVariants({ variant: "outline" })}>
+              <CalendarRange size={18} aria-hidden />
+              {t("stock.statement")}
+            </Link>
+          )}
         </div>
       </PageHeader>
       <SearchForm action="/stock" q={q} keep={{ category }} />

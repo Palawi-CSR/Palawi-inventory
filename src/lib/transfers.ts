@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { audit } from "./audit";
 import { tenantDb, type TenantTx } from "./tenant";
-import { canConvert, CATEGORIES, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
+import { canConvert, CATEGORIES, departmentCategories, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
 import { isWholeQty } from "./stock";
 import { isMilkName, milkItemId } from "./milk";
 import { isRequestDepartment, medtrackProblem, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
@@ -10,7 +10,8 @@ import { dayToDate } from "./entries";
 import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
 import { isDepartment, isRecordDepartment, normalizeUnit, otherDepartmentName, receivedStatus, remaining, type Department } from "./transfer-rules";
 import type { Session } from "./session-token";
-import { canReceiveFor, handlesInventory } from "./roles";
+import { canReceiveFor, DEPARTMENT_ROLES, departmentOf, handlesInventory, keepsStock, LOGIN_DEPARTMENTS, type LoginDepartment } from "./roles";
+import { prisma } from "./db";
 
 export type TransferResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -51,7 +52,7 @@ export async function allocate(
   const departmentOther = otherDepartmentName(input.department, input.departmentOther);
   if (input.department === "OTHER" && !departmentOther) return { ok: false, error: "transfers.otherNameRequired" };
   // Departments without a login: the store hands it over and records it as received there and then.
-  const handedOver = isRecordDepartment(input.department);
+  const handedOver = isRecordDepartment(input.department) && !(await departmentHasLogin(session.clientId, input.department));
   if (!Number.isFinite(input.qty) || input.qty <= 0) return { ok: false, error: "transfers.qtyRequired" };
   const entry = fromPurchase ? await purchaseEntry(session.clientId, input.gateEntryId) : await gateEntry(input.gateEntryId);
   const line = entry?.lines.find((l) => l.index === input.lineIndex);
@@ -127,6 +128,13 @@ export async function allocate(
 
 export class TransferError extends Error {}
 
+/** Whether the client has an active login for a department (its user then accepts what is sent). */
+export async function departmentHasLogin(clientId: string, department: string): Promise<boolean> {
+  const role = DEPARTMENT_ROLES[department as LoginDepartment];
+  if (!role) return false;
+  return (await prisma.user.count({ where: { clientId, role, active: true, deletedAt: { isSet: false } } })) > 0;
+}
+
 /** A purchase as an incoming entry, in the same shape as a gate entry (no gate reference). Deleted ones are not. */
 async function purchaseEntry(clientId: string, id: string) {
   const p = await tenantDb(clientId).purchase.findFirst({ where: { id } });
@@ -179,19 +187,20 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
   if (!status) return { ok: false, error: received > t.sentQty ? "transfers.moreThanSent" : "transfers.qtyRequired" };
   if (!isWholeQty(received, t.unit)) return { ok: false, error: "entries.wholeNumber" };
 
-  // Akshay Bhandar keeps stock in this app: work out the item and the quantity in the item's unit.
+  // Akshay Bhandar and the Stock room keep stock in this app: work out the item and the quantity in the item's unit.
   let stock: { itemId: string | null; newItem: { category: string } | null; qty: number; milk: boolean } | null = null;
-  if (t.department === "AKSHAY_BHANDAR") {
+  if (keepsStock(t.department)) {
     if (!session.institutionId) return { ok: false, error: "home.noInstitution" };
-    if (input.itemId === OTHER && t.unit === "l" && isMilkName(t.material)) {
+    const allowed = departmentCategories(t.department);
+    if (input.itemId === OTHER && t.department === "AKSHAY_BHANDAR" && t.unit === "l" && isMilkName(t.material)) {
       // "New item" for milk: it is the milk item, not a second one.
       stock = { itemId: await milkItemId(db, session.clientId), newItem: null, qty: received, milk: true };
     } else if (input.itemId === OTHER) {
-      const category = (CATEGORIES as readonly string[]).includes(input.newItemCategory ?? "") ? input.newItemCategory! : "OTHER";
+      const category = (allowed ?? (CATEGORIES as readonly string[])).includes(input.newItemCategory ?? "") ? input.newItemCategory! : "OTHER";
       stock = { itemId: null, newItem: { category }, qty: received, milk: false };
     } else {
       const item = input.itemId ? await db.item.findFirst({ where: { id: input.itemId, active: true } }) : null;
-      if (!item) return { ok: false, error: "transfers.chooseItem" };
+      if (!item || (allowed && !allowed.includes(item.category))) return { ok: false, error: "transfers.chooseItem" };
       let qty: number;
       if (canConvert(t.unit, item.unit)) qty = item.unit === t.unit ? received : toItemUnit(received, t.unit, item.unit);
       else if (input.stockQty != null && Number.isFinite(input.stockQty) && input.stockQty > 0) qty = round6(input.stockQty);
@@ -203,7 +212,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
   }
 
 
-  // Bought for Akshay Bhandar: it goes into stock as a purchase, at the bill's rate (per stock unit).
+  // Bought for the department: it goes into stock as a purchase, at the bill's rate (per stock unit).
   const bought = stock && t.purchaseId ? await db.purchase.findFirst({ where: { id: t.purchaseId, deletedAt: undefined } }) : null;
   const boughtLine = bought && t.purchaseLine != null ? bought.lines[t.purchaseLine] : null;
 
@@ -532,14 +541,23 @@ export async function syncGateArrivals(clientId: string) {
   }
 }
 
+/** What happened to material the central inventory sent (received, short, refused): for whoever sends it. */
+const SEND_OUTCOMES = ["TRANSFER_RECEIVED", "TRANSFER_SHORT", "TRANSFER_REJECTED"];
+
 /**
- * Notifications a user sees. The Akshay Bhandar user sees only material sent to Akshay Bhandar; the store user and
- * the admin see everything (they still handle the other departments).
+ * Notifications a user sees: only those about their own work.
+ * - Department users (Akshay Bhandar, Stock room, Swagat Kaksha, PHP Office): material sent to their department.
+ * - Store user: new material at the gate, what happened to material sent out, and material sent to a department the
+ *   store accepts for (not the departments with their own login).
+ * - Admin: new material at the gate and what happened to material sent out (the admin accepts nothing).
  */
 export function notificationWhere(session: Session): Prisma.NotificationWhereInput {
-  if (session.role === "BHANDAR_USER") return { type: "TRANSFER_SENT", department: "AKSHAY_BHANDAR" };
-  return {};
+  const mine = departmentOf(session.role);
+  if (mine) return { type: "TRANSFER_SENT", department: mine };
+  const common: Prisma.NotificationWhereInput[] = [{ type: "GATE_ARRIVAL" }, { type: { in: SEND_OUTCOMES } }];
+  if (session.role === "STORE_USER") return { OR: [...common, { type: "TRANSFER_SENT", department: { notIn: LOGIN_DEPARTMENTS } }] };
+  return { OR: common };
 }
 
-/** Material sent to Akshay Bhandar that is waiting to be accepted. */
-export const bhandarWaitingWhere = { department: "AKSHAY_BHANDAR", status: "TRANSFERRED" } as const;
+/** Material sent to a department that is waiting to be accepted. */
+export const waitingWhere = (department: string) => ({ department, status: "TRANSFERRED" }) as const;

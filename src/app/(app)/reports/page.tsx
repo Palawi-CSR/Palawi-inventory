@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
+import { canOpen } from "@/lib/roles";
 import { tenantDb } from "@/lib/tenant";
 import { formatDate, formatDateTime, formatINR, formatNumber, localName, localText } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
@@ -43,6 +44,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const range = reportRange(from, period);
   const institution = session.institutionId ? await db.institution.findFirst({ where: { id: session.institutionId } }) : await db.institution.findFirst({});
   const num = (n: number) => formatNumber(n, { numerals });
+  // A row links to its record only when this user may open it (the store user does not open the Stock in register).
+  const openable = (link: string) => (canOpen(session.role, link) ? link : "");
   const inr = (n: number) => formatINR(n, { numerals });
   const mLabel = (m: string) => monthLabel(m, numerals);
   const periodText = range.months.length === 1 ? mLabel(range.months[0]) : `${mLabel(range.months[0])} – ${mLabel(range.months[range.months.length - 1])}`;
@@ -158,7 +161,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                       p.row.rate != null ? inr(p.row.rate) : "—",
                       inr(p.amount),
                     ])}
-                    links={mine.map((p) => p.row.link)}
+                    links={mine.map((p) => openable(p.row.link))}
                     foot={[t("reports.subtotal"), "", "", "", "", inr(sum(mine))]}
                   />
                 </section>
@@ -227,7 +230,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               `${num(r.qty)} ${unitLabel(t, r.unit)}`,
               r.sentTo.length ? r.sentTo.map((s) => `${deptName(deptKey(s))} ${num(s.qty)}`).join(", ") : t("reports.notSentYet"),
             ])}
-            links={rows.map((r) => r.link)}
+            links={rows.map((r) => openable(r.link))}
           />
         </section>
       </>
