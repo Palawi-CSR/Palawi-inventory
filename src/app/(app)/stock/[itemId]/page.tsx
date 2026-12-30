@@ -7,6 +7,8 @@ import { tenantDb } from "@/lib/tenant";
 import { formatDate, formatNumber, localName } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { round } from "@/lib/stock";
+import { departmentCategories } from "@/lib/modules";
+import { canOpen, departmentOf } from "@/lib/roles";
 import { Card, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table";
 import { buttonVariants } from "@/components/ui/button";
@@ -24,7 +26,9 @@ export default async function ItemLedgerPage({ params, searchParams }: { params:
   const session = await requireUser();
   const db = tenantDb(session.clientId);
   const item = await db.item.findFirst({ where: { id: itemId } });
-  if (!item) notFound();
+  // A department sees only its own stock; the admin sees every item.
+  const allowed = departmentCategories(departmentOf(session.role));
+  if (!item || (allowed && !allowed.includes(item.category))) notFound();
   const t = await getTranslations();
   const { locale, numerals } = await getFormatPrefs();
   // Only the month is read: the stock before it comes as one total (opening), so the page does not grow with years
@@ -62,9 +66,13 @@ export default async function ItemLedgerPage({ params, searchParams }: { params:
             key: m.id,
             cells: [
               formatDate(m.date, { numerals }),
-              <Link key="r" href={`/registers/${m.module}/${m.entryId}`} className="text-primary-800 hover:underline">
-                {t(`modules.${m.module}`)}
-              </Link>,
+              canOpen(session.role, `/registers/${m.module}/${m.entryId}`) ? (
+                <Link key="r" href={`/registers/${m.module}/${m.entryId}`} className="text-primary-800 hover:underline">
+                  {t(`modules.${m.module}`)}
+                </Link>
+              ) : (
+                t(`modules.${m.module}`)
+              ),
               t(`kinds.${m.type}`),
               m.direction === "IN" ? n(m.qty) : "",
               m.direction === "OUT" ? n(m.qty) : "",

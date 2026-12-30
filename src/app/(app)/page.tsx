@@ -35,7 +35,7 @@ import { loadCylinders } from "@/lib/gas";
 import { storeStatus } from "@/lib/gas-rules";
 import { unitLabel } from "@/lib/units";
 import { mealLabel } from "@/lib/sahbhojan-rules";
-import { BHANDAR_MODULES, departmentOf } from "@/lib/roles";
+import { BHANDAR_MODULES, canOpen, departmentOf } from "@/lib/roles";
 import { departmentDashboard, type DepartmentDashboard } from "@/lib/department-dashboard";
 import { TransferStatusBadge } from "@/components/transfer-badges";
 import { waitingWhere } from "@/lib/transfers";
@@ -85,12 +85,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
   // The store user and the admin work the central inventory: its key figures come first.
   if (!isBhandar) {
-    const [inv, d] = await Promise.all([inventoryDashboard(session.clientId), isAdmin ? dashboardData(tenantDb(session.clientId), session, locale) : null]);
+    const inv = await inventoryDashboard(session.clientId);
     return (
       <div className="space-y-6">
         {heading}
         <InventoryOverview inv={inv} numerals={numerals} locale={locale} />
-        {isAdmin && d && <AdminSections d={d} hasGate={inv.hasGate} session={session} locale={locale} numerals={numerals} />}
+        {isAdmin && <AdminSections hasGate={inv.hasGate} session={session} numerals={numerals} />}
       </div>
     );
   }
@@ -410,10 +410,13 @@ async function DepartmentOverview({ dd, numerals }: { dd: DepartmentDashboard; n
   );
 }
 
-/** Admin: the registers it keeps an eye on (not Akshay Bhandar's), low stock and the charts. */
-async function AdminSections({ d, hasGate, session, locale, numerals }: { d: DashboardData; hasGate: boolean; session: Session; locale: AppLocale; numerals: NumeralStyle }) {
+/**
+ * Admin: the registers it may still open (not Akshay Bhandar's or the maintenance department's, whose stock each
+ * department runs itself) and the charts.
+ */
+async function AdminSections({ hasGate, session, numerals }: { hasGate: boolean; session: Session; numerals: NumeralStyle }) {
   const t = await getTranslations();
-  const cards = CARDS.filter((c) => !(BHANDAR_MODULES as readonly string[]).includes(c.key) && !(c.key === "gate" && hasGate));
+  const cards = CARDS.filter((c) => canOpen(session.role, c.href) && !(c.key === "gate" && hasGate));
   return (
     <>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -433,61 +436,24 @@ async function AdminSections({ d, hasGate, session, locale, numerals }: { d: Das
             })}
           </ul>
         </Card>
-        <Card className="space-y-3">
-          <CardTitle>
-            {t("stock.lowStock")} ({formatNumber(d.kpis.lowStock, { numerals })})
-          </CardTitle>
-          <LowStockList lowStock={d.lowStock} numerals={numerals} />
-        </Card>
       </div>
       <Suspense fallback={<Spinner label={t("common.loading")} />}>
-        <Charts session={session} locale={locale} numerals={numerals} />
+        <Charts session={session} numerals={numerals} />
       </Suspense>
     </>
   );
 }
 
 /** Admin charts: streamed in after the KPIs, so the top of the page shows straight away. */
-async function Charts({ session, locale, numerals }: { session: Session; locale: AppLocale; numerals: NumeralStyle }) {
+async function Charts({ session, numerals }: { session: Session; numerals: NumeralStyle }) {
   const t = await getTranslations();
-  const c = await dashboardCharts(tenantDb(session.clientId), session, locale);
+  const c = await dashboardCharts(tenantDb(session.clientId), session);
   const n = (v: number) => formatNumber(v, { numerals });
-  const short = (day: string) => formatDate(new Date(`${day}T00:00:00Z`), { numerals }).slice(0, 5);
   const month = (m: string) => `${m.slice(5, 7)}/${m.slice(2, 4)}`;
   const chartLabels = { table: t("dashboard.table"), chart: t("dashboard.chart"), csv: t("dashboard.csv"), noData: t("dashboard.noData"), item: t("entries.item") };
 
   return (
     <section aria-label={t("dashboard.title")} className="grid gap-4 lg:grid-cols-2">
-      <ChartCard
-        title={t("dashboard.charts.stockLevels")}
-        kind="hbar"
-        labels={chartLabels}
-        alertLabel={t("stockStatus.low")}
-        series={[
-          { key: "balance", label: t("stock.balance") },
-          { key: "reorder", label: t("stock.reorderLevel") },
-        ]}
-        rows={c.stockLevels.map((s) => ({ label: s.name, balance: s.balance, reorder: s.reorder, alert: s.alert }))}
-      />
-      <ChartCard
-        title={t("dashboard.charts.daysLeft")}
-        kind="hbar"
-        labels={chartLabels}
-        alertLabel={t("stockStatus.low")}
-        series={[{ key: "days", label: t("stock.daysLeft") }]}
-        rows={c.daysLeft.map((s) => ({ label: s.name, days: s.days, alert: s.alert }))}
-      />
-      <ChartCard
-        title={t("dashboard.charts.inOut")}
-        kind="bar"
-        unit={t("units.kg")}
-        labels={chartLabels}
-        series={[
-          { key: "in", label: t("stock.in") },
-          { key: "out", label: t("stock.out") },
-        ]}
-        rows={c.inOut.map((w) => ({ label: short(w.week), in: w.in, out: w.out }))}
-      />
       <ChartCard
         title={t("dashboard.charts.visitorsMonthly")}
         kind="line"

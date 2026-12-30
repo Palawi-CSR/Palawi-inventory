@@ -5,6 +5,7 @@ import { CheckCircle2, FileSpreadsheet, Minus, Plus, Printer } from "lucide-reac
 import { mealsRecorded } from "@/lib/meals";
 import { todayIST } from "@/lib/entry-form";
 import { requireUser } from "@/lib/auth";
+import { registerScope } from "@/lib/register-scope";
 import { tenantDb } from "@/lib/tenant";
 import { isModuleKey, MEALS, MILK_ITEM_CODE, MODULES } from "@/lib/modules";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -51,6 +52,8 @@ export default async function RegisterPage({
     ...(session.institutionId ? { institutionId: session.institutionId } : {}),
     // No approval step any more; entries rejected under the old process are left out.
     status: { not: "REJECTED" as const },
+    // The Stock room sees only the stock-ins of its own kinds of items.
+    ...(await registerScope(db, module, session.role)),
   };
   const total = await db.entry.count({ where });
   const pg = paging(total, pageParam(sp.page), PAGE_SIZE);

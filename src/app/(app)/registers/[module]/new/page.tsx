@@ -17,7 +17,7 @@ export default async function NewEntryPage({ params, searchParams }: { params: P
   if (!MODULES[module].createRoles.includes(session.role)) redirect(`/registers/${module}?denied=1`);
   const t = await getTranslations();
   const { locale } = await getFormatPrefs();
-  const data = await loadFormData(tenantDb(session.clientId), module, session.institutionId, locale);
+  const data = await loadFormData(tenantDb(session.clientId), module, session.institutionId, locale, session.role);
   // Opened for one item (e.g. "record milk used" on the milk register): start with that item chosen.
   const { item, meal } = await searchParams;
   const today = todayIST();

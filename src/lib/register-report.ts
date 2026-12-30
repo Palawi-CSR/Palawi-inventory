@@ -7,6 +7,7 @@ import { itemNames, monthRange } from "./ui-data";
 import { formatDate, formatINR, formatNumber, localText, type AppLocale, type NumeralStyle } from "./format";
 import { round } from "./stock";
 import type { Session } from "./session-token";
+import { registerScope } from "./register-scope";
 import { unitLabel } from "./units";
 import { mealParts } from "./meals";
 
@@ -19,7 +20,7 @@ export async function registerReport(session: Session, module: ModuleKey, month:
   const cfg = MODULES[module];
   const { start, end } = monthRange(month);
   // No approval step: everything recorded is in the register (entries rejected under the old process are left out).
-  const where = { module, date: { gte: start, lt: end }, status: { not: "REJECTED" as const }, ...(session.institutionId ? { institutionId: session.institutionId } : {}) };
+  const where = { module, date: { gte: start, lt: end }, status: { not: "REJECTED" as const }, ...(session.institutionId ? { institutionId: session.institutionId } : {}), ...(await registerScope(db, module, session.role)) };
   const entries = await db.entry.findMany({ where, orderBy: [{ date: "asc" }, { createdAt: "asc" }] });
   const names = await itemNames(db, locale);
   const n = (v: number | null | undefined) => (v == null ? "" : formatNumber(v, { numerals }));

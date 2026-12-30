@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { audit } from "./audit";
 import { tenantDb, type TenantTx } from "./tenant";
-import { canConvert, CATEGORIES, departmentCategories, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
+import { canConvert, CATEGORIES, departmentCategories, fallbackCategory, MILK_ITEM_CODE, OTHER, toItemUnit } from "./modules";
 import { isWholeQty } from "./stock";
 import { isMilkName, milkItemId } from "./milk";
 import { isRequestDepartment, medtrackProblem, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
@@ -196,7 +196,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
       // "New item" for milk: it is the milk item, not a second one.
       stock = { itemId: await milkItemId(db, session.clientId), newItem: null, qty: received, milk: true };
     } else if (input.itemId === OTHER) {
-      const category = (allowed ?? (CATEGORIES as readonly string[])).includes(input.newItemCategory ?? "") ? input.newItemCategory! : "OTHER";
+      const category = (allowed ?? (CATEGORIES as readonly string[])).includes(input.newItemCategory ?? "") ? input.newItemCategory! : fallbackCategory(t.department);
       stock = { itemId: null, newItem: { category }, qty: received, milk: false };
     } else {
       const item = input.itemId ? await db.item.findFirst({ where: { id: input.itemId, active: true } }) : null;
