@@ -10,6 +10,7 @@ import type { Session } from "./session-token";
 import { registerScope } from "./register-scope";
 import { unitLabel } from "./units";
 import { mealParts } from "./meals";
+import { gateSupplierNames } from "./gate-supplier";
 
 export type Report = { title: string; columns: string[]; rows: string[][] };
 
@@ -104,8 +105,10 @@ export async function registerReport(session: Session, module: ModuleKey, month:
   const rows: string[][] = [];
   const headerValue = (h: (typeof cfg.header)[number], v: unknown) =>
     v == null || v === "" ? "" : h.type === "select" ? t(`${h.optionPrefix ?? "expenseCategories"}.${v}`) : localText(String(v), locale);
+  // Old stock-ins from the gate: the donor's name instead of the saved gate number.
+  const gateNames = module === "purchase" ? await gateSupplierNames(db, entries) : new Map<string, string>();
   for (const e of entries) {
-    const f = (e.fields ?? {}) as Record<string, unknown>;
+    const f: Record<string, unknown> = { ...((e.fields ?? {}) as Record<string, unknown>), ...(gateNames.has(e.id) ? { supplier: gateNames.get(e.id) } : {}) };
     const headVals = [cfg.childCount ? n(e.childCount) : null, ...cfg.header.filter((h) => !h.adminOnly).map((h) => headerValue(h, f[h.name]))].filter((v) => v !== null) as string[];
     applyOthersBefore(e.date, e.createdAt);
     // Meal Register entries from before items were recorded: one day with up to four menus and no items.

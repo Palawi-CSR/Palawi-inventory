@@ -18,6 +18,7 @@ import { adminFieldsAction, deleteEntryAction } from "../../actions";
 import { AdminFieldsForm } from "./admin-fields-form";
 import { unitLabel } from "@/lib/units";
 import { mealParts } from "@/lib/meals";
+import { gateSupplierNames } from "@/lib/gate-supplier";
 
 export default async function EntryPage({
   params,
@@ -38,7 +39,9 @@ export default async function EntryPage({
   const { locale, numerals } = await getFormatPrefs();
   const names = await itemNames(db, locale);
   const n = (v: number | null | undefined) => (v == null ? "—" : formatNumber(v, { numerals }));
-  const fields = (entry.fields ?? {}) as Record<string, string | number | null>;
+  // Old stock-ins from the gate saved the gate number as supplier: show the donor's name instead.
+  const gateName = module === "purchase" ? (await gateSupplierNames(db, [entry])).get(entry.id) : undefined;
+  const fields: Record<string, string | number | null> = { ...((entry.fields ?? {}) as Record<string, string | number | null>), ...(gateName ? { supplier: gateName } : {}) };
   const isAdmin = session.role === "ADMIN";
   const oldMeals = module === "meals" && !fields.meal ? mealParts(fields) : [];
   const editable = canEdit(session, entry);

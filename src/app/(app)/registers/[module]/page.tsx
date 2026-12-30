@@ -105,7 +105,7 @@ export default async function RegisterPage({
           : [open(e.id, summaries.get(e.id))]),
         ...(cfg.childCount ? [e.childCount != null ? formatNumber(e.childCount, { numerals }) : "—"] : []),
         // Accepted from the gate: say so, so nobody counts it twice.
-        f.transferId ? `${e.createdByName} · ${t("milk.fromGate", { ref: String(f.gateRef ?? "") })}` : e.createdByName,
+        f.transferId ? `${e.createdByName} · ${t("milk.fromGate")}` : e.createdByName,
       ],
     };
   });
