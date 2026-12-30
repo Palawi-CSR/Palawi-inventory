@@ -55,13 +55,20 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
     tenantDb(session.clientId).purchase.findMany({
       where: { date: { gte: start, lt: end } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-      select: { id: true, date: true, lines: true },
+      select: { id: true, date: true, lines: true, boughtBy: true },
     }),
   ]);
-  type Incoming = { id: string; day: string; ref: string | null; purchase: boolean; lines: { index: number; material: string; qty: number; unit: string; category: string | null }[] };
+  // "From" shows who gave it (the donor's name) or who bought it, never the gate registration number.
+  type Incoming = { id: string; day: string; from: string; purchase: boolean; lines: { index: number; material: string; qty: number; unit: string; category: string | null }[] };
   const entries: Incoming[] = [
-    ...gateEntries.map((e) => ({ id: e.id, day: e.day, ref: e.ref, purchase: false, lines: e.lines })),
-    ...purchases.map((p) => ({ id: p.id, day: dateToDay(p.date), ref: null, purchase: true, lines: p.lines.map((l, index) => ({ index, material: l.material, qty: l.qty, unit: l.unit, category: null })) })),
+    ...gateEntries.map((e) => ({ id: e.id, day: e.day, from: e.donorName ? localText(e.donorName, locale) : "—", purchase: false, lines: e.lines })),
+    ...purchases.map((p) => ({
+      id: p.id,
+      day: dateToDay(p.date),
+      from: p.boughtBy ? t("transfers.boughtByName", { name: localText(p.boughtBy, locale) }) : t("transfers.fromPurchase"),
+      purchase: true,
+      lines: p.lines.map((l, index) => ({ index, material: l.material, qty: l.qty, unit: l.unit, category: null })),
+    })),
   ].sort((a, b) => b.day.localeCompare(a.day));
   const alloc = await allocations(session.clientId, entries.map((e) => e.id));
   const deptName = (d: string) => t(`departments.${d}`);
@@ -83,8 +90,8 @@ export default async function IncomingPage({ searchParams }: { searchParams: Pro
       key: `${e.id}:${l.index}`,
       cells: [
         <span key="d" className="whitespace-nowrap">{formatDate(e.day, { numerals })}</span>,
-        <Link key="r" href={e.purchase ? `/purchases/${e.id}` : `/incoming/${e.id}`} className="whitespace-nowrap text-primary-700 underline-offset-2 hover:underline">
-          {e.purchase ? t("transfers.fromPurchase") : e.ref ?? "—"}
+        <Link key="r" href={e.purchase ? `/purchases/${e.id}` : `/incoming/${e.id}`} className="text-primary-700 underline-offset-2 hover:underline">
+          {e.from}
         </Link>,
         <Link key="m" href={e.purchase ? `/purchases/${e.id}` : `/incoming/${e.id}`} className="font-medium text-primary-700 underline-offset-2 hover:underline">
           {l.material}

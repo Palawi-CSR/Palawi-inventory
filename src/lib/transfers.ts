@@ -7,7 +7,7 @@ import { isWholeQty } from "./stock";
 import { isMilkName, milkItemId } from "./milk";
 import { isRequestDepartment, medtrackProblem, postRequest, readDecisions, REQUEST_DEPARTMENTS, withdrawRequest } from "./department-requests";
 import { dayToDate } from "./entries";
-import { gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
+import { gateDonors, gateEnabled, gateEntriesAfter, gateEntry } from "./gate-source";
 import { isDepartment, isRecordDepartment, normalizeUnit, otherDepartmentName, receivedStatus, remaining, type Department } from "./transfer-rules";
 import type { Session } from "./session-token";
 import { canReceiveFor, DEPARTMENT_ROLES, departmentOf, handlesInventory, keepsStock, LOGIN_DEPARTMENTS, type LoginDepartment } from "./roles";
@@ -215,6 +215,8 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
   // Bought for the department: it goes into stock as a purchase, at the bill's rate (per stock unit).
   const bought = stock && t.purchaseId ? await db.purchase.findFirst({ where: { id: t.purchaseId, deletedAt: undefined } }) : null;
   const boughtLine = bought && t.purchaseLine != null ? bought.lines[t.purchaseLine] : null;
+  // A gate donation's stock-in names who gave it (not the gate registration number).
+  const donor = stock && !bought && t.gateEntryId ? ((await gateDonors([t.gateEntryId]).catch(() => null))?.get(t.gateEntryId) ?? "") : "";
 
   try {
     await db.$transaction(async (tx) => {
@@ -261,7 +263,7 @@ export async function receive(session: Session, id: string, input: ReceiveInput)
               ? { milkQty: stock.qty, gateRef: t.gateRef, transferId: t.id, ...(bought ? { purchaseId: bought.id } : {}) }
               : bought
                 ? { supplier: `Purchase (${bought.boughtBy})`, billNo: null, transferId: t.id, purchaseId: bought.id }
-                : { supplier: t.gateRef ? `Gate ${t.gateRef}` : "Gate", billNo: null, transferId: t.id },
+                : { supplier: donor || "Gate", billNo: null, transferId: t.id },
             lines: stock.milk
               ? []
               : [{ itemId, inQty: stock.qty, kind, note: t.material, ...(rate != null ? { rate, amount: paid } : {}) }],
@@ -318,13 +320,20 @@ export async function postToApp(clientId: string, id: string): Promise<boolean> 
   const t = await db.transfer.findFirst({ where: { id } });
   if (!t || !isRequestDepartment(t.department)) return false;
   try {
+    // The department application is told who gave it (or who bought it), never the gate registration number.
+    const from = t.purchaseId
+      ? (await db.purchase.findFirst({ where: { id: t.purchaseId }, select: { boughtBy: true } }))?.boughtBy ?? null
+      : t.gateEntryId
+        ? ((await gateDonors([t.gateEntryId]).catch(() => null))?.get(t.gateEntryId) ?? null)
+        : null;
     const r = await postRequest({
       id: t.id,
       department: t.department,
       material: t.material,
       qty: t.sentQty,
       unit: normalizeUnit(t.unit),
-      gateRef: t.gateRef,
+      donorName: from || null,
+      bought: !!t.purchaseId,
       gateDate: t.gateDate,
       note: t.note,
       sentByName: t.sentByName,

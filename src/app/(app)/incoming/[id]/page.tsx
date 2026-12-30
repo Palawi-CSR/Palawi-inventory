@@ -48,7 +48,7 @@ export default async function IncomingEntryPage({ params, searchParams }: { para
         <ArrowLeft size={18} aria-hidden />
         {t("incoming.title")}
       </Link>
-      <PageHeader title={`${t("incoming.entryTitle")} ${entry.ref ?? ""}`.trim()} intro={t("incoming.entryIntro")} />
+      <PageHeader title={entry.donorName ? `${t("incoming.entryTitle")} · ${localText(entry.donorName, locale)}` : t("incoming.entryTitle")} intro={t("incoming.entryIntro")} />
       {sp.done === "sent" && <Notice>{t("transfers.sent")}</Notice>}
       {sp.done === "handed" && <Notice>{t("transfers.handedOver")}</Notice>}
 
@@ -57,10 +57,6 @@ export default async function IncomingEntryPage({ params, searchParams }: { para
           <div>
             <dt className="text-sm text-ink-muted">{t("incoming.entryDate")}</dt>
             <dd className="font-medium">{formatDate(entry.day, { numerals })}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-ink-muted">{t("incoming.gateRef")}</dt>
-            <dd className="font-medium">{entry.ref ?? "—"}</dd>
           </div>
           <div>
             <dt className="text-sm text-ink-muted">{t("incoming.donor")}</dt>

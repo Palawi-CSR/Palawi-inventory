@@ -13,7 +13,8 @@ import { medtrackUnit } from "./transfer-rules";
 // Palawi request shape (one per transfer, keyed by palawiTransferId):
 //   status        "PENDING" until the application sets "APPROVED" or "REJECTED"; "WITHDRAWN" when the store takes it back
 //   itemName, quantity, unit (kg | l | piece | ...), unitLabel (किलो | लिटर | नग ...)
-//   gateRef, gateDate, sentBy, sentAt, note, department, source: "palawi-inventory"
+//   donorName (who gave it, or who bought it), from ("दाता / Donor: name"), gateDate, sentBy, sentAt, note,
+//   department, source: "palawi-inventory". The gate registration number is not sent (client's wish, 2026-12-30).
 //   set by the application when deciding: approvedQty (empty = all), decidedBy, decidedAt, rejectReason
 //
 // MedTrack shape (keyed by requestId = the transfer id):
@@ -102,7 +103,9 @@ export type RequestTransfer = {
   material: string;
   qty: number;
   unit: string;
-  gateRef: string | null;
+  /** Who gave it at the gate, or who bought it (a purchase). The gate registration number is not sent. */
+  donorName: string | null;
+  bought: boolean;
   gateDate: Date;
   note: string | null;
   sentByName: string;
@@ -111,10 +114,16 @@ export type RequestTransfer = {
 
 export type RequestRef = { db: string; collection: string; id: string };
 
+/** "Donor: name" (or "Bought by: name") for the other application to show; Marathi first, as their registers are. */
+export function fromText(t: Pick<RequestTransfer, "donorName" | "bought">): string {
+  if (!t.donorName) return "Palawi inventory";
+  return t.bought ? `खरेदी / Bought by: ${t.donorName}` : `दाता / Donor: ${t.donorName}`;
+}
+
 function medtrackDoc(t: RequestTransfer, now: Date) {
   const unit = medtrackUnit(t.unit);
   if (!unit || !Number.isInteger(t.qty) || t.qty < 1) throw new Error(`MedTrack cannot take ${t.qty} ${t.unit}`);
-  const notes = [t.gateRef ? `Palawi gate ${t.gateRef}` : "Palawi inventory", t.note].filter(Boolean).join(" · ").slice(0, 300);
+  const notes = [fromText(t), t.note].filter(Boolean).join(" · ").slice(0, 300);
   return {
     requestId: t.id,
     itemName: t.material.trim().slice(0, 200),
@@ -133,7 +142,7 @@ function medtrackDoc(t: RequestTransfer, now: Date) {
     medicineId: null,
     addedQuantity: null,
     source: "palawi-inventory",
-    gateRef: t.gateRef,
+    donorName: t.donorName,
     createdAt: now,
   };
 }
@@ -148,7 +157,8 @@ function palawiDoc(t: RequestTransfer, now: Date) {
     quantity: t.qty,
     unit: t.unit,
     unitLabel: UNIT_MR[t.unit] ?? t.unit,
-    gateRef: t.gateRef,
+    donorName: t.donorName,
+    from: fromText(t),
     gateDate: t.gateDate,
     sentBy: t.sentByName,
     sentAt: t.sentAt,

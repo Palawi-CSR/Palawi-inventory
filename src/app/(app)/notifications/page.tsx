@@ -6,6 +6,7 @@ import { formatDateTime, formatNumber } from "@/lib/format";
 import { getFormatPrefs } from "@/lib/i18n-helpers";
 import { unitLabel } from "@/lib/units";
 import { notificationWhere, syncGateArrivals } from "@/lib/transfers";
+import { gateDonors } from "@/lib/gate-source";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Pager, pageParam, paging } from "@/components/pager";
 import { cn } from "@/lib/utils";
@@ -32,13 +33,16 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const list = await db.notification.findMany({ where, orderBy: { createdAt: "desc" }, skip: pg.skip, take: pg.take });
   // Seeing the list marks everything as read for this user (the ones shown still say "new" this time).
   await db.notification.updateMany({ where: { ...where, NOT: { readBy: { has: session.userId } } }, data: { readBy: { push: session.userId } } });
+  // New arrivals name who gave them (from the Gate Register), never the gate registration number.
+  const gateIds = list.map((n) => (n.data as Record<string, unknown> | null)?.gateEntryId).filter((v): v is string => typeof v === "string");
+  const donors = gateIds.length ? await gateDonors(gateIds).catch(() => new Map<string, string>()) : new Map<string, string>();
 
   const text = (type: string, raw: unknown) => {
     const d = (raw ?? {}) as Record<string, string | number | null>;
     const values = {
       material: String(d.material ?? ""),
       materials: String(d.materials ?? ""),
-      gateRef: String(d.gateRef ?? "—"),
+      donor: (typeof d.gateEntryId === "string" && donors.get(d.gateEntryId)) || "—",
       qty: formatNumber(Number(d.qty ?? 0), { numerals }),
       sent: formatNumber(Number(d.sent ?? 0), { numerals }),
       short: formatNumber(Number(d.short ?? 0), { numerals }),

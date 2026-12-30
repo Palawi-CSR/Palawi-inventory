@@ -73,10 +73,10 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
             </Link>
           ) : tr.gateEntryId ? (
             <Link key="g" href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">
-              {donors.get(tr.gateEntryId) ? localText(donors.get(tr.gateEntryId)!, locale) : tr.gateRef ?? "—"}
+              {donors.get(tr.gateEntryId) ? localText(donors.get(tr.gateEntryId)!, locale) : "—"}
             </Link>
           ) : (
-            tr.gateRef ?? "—"
+            "—"
           ),
           <Link key="m" href={`/transfers/${tr.id}`} className="font-medium text-primary-700 underline-offset-2 hover:underline">
             {tr.material}

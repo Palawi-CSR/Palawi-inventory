@@ -91,7 +91,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
       : t("transfers.fromPurchase")
     : donor
       ? localText(donor, locale)
-      : (tr.gateRef ?? "—");
+      : "—";
   // The stock-in entry is opened only by those who may open the register.
   const stockEntryHref = tr.entryId ? `/registers/${stockEntry?.module ?? "purchase"}/${tr.entryId}` : null;
 
@@ -133,7 +133,6 @@ export default async function TransferPage({ params, searchParams }: { params: P
           {tr.purchaseId
             ? row(t("transfers.source"), bhandar ? fromText : <Link href={`/purchases/${tr.purchaseId}`} className="text-primary-700 underline-offset-2 hover:underline">{fromText}</Link>)
             : row(t("transfers.source"), bhandar || !tr.gateEntryId ? fromText : <Link href={`/incoming/${tr.gateEntryId}`} className="text-primary-700 underline-offset-2 hover:underline">{fromText}</Link>)}
-          {!tr.purchaseId && tr.gateRef && row(t("incoming.gateRef"), tr.gateRef)}
           {row(tr.purchaseId ? t("purchases.date") : t("incoming.entryDate"), formatDate(tr.gateDate, { numerals }))}
           {row(t("transfers.sentQty"), `${num(tr.sentQty)} ${unit}`)}
           {row(t("transfers.receivedQty"), tr.receivedQty != null ? `${num(tr.receivedQty)} ${unit}` : "—")}

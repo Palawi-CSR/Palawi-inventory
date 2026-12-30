@@ -780,7 +780,7 @@
     "monthTotal": "Milk ordered this month",
     "daysOrdered": "Days with milk",
     "perDay": "avg {qty} l/day",
-    "fromGate": "from gate {ref}",
+    "fromGate": "from the gate",
     "inStock": "Milk in stock now",
     "recordUse": "Record milk used"
   },
@@ -1006,7 +1006,7 @@
     "new": "New",
     "unread": "Notifications, {count} new",
     "types": {
-      "GATE_ARRIVAL": "New at the gate ({gateRef}): {materials}",
+      "GATE_ARRIVAL": "New at the gate (from {donor}): {materials}",
       "TRANSFER_SENT": "{qty} {unit} {material} sent to {department}",
       "TRANSFER_RECEIVED": "{department} received {qty} {unit} {material}",
       "TRANSFER_SHORT": "Short: {department} received {qty} of {sent} {unit} {material} ({short} {unit} less)",

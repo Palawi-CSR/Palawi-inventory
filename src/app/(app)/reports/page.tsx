@@ -221,11 +221,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <section className="space-y-2">
           <h2 className="font-semibold text-ink">{t("reports.donationDetails")}</h2>
           <SheetTable
-            columns={[t("reports.date"), t("incoming.gateRef"), t("incoming.donor"), t("reports.material"), t("reports.qty"), t("reports.sentTo")]}
+            columns={[t("reports.date"), t("incoming.donor"), t("reports.material"), t("reports.qty"), t("reports.sentTo")]}
             rows={rows.map((r) => [
               formatDate(r.day, { numerals }),
-              r.ref ?? (r.source === "stockIn" ? t("reports.stockInRegister") : "—"),
-              r.donor ? localText(r.donor, locale) : "—",
+              r.donor ? localText(r.donor, locale) : r.source === "stockIn" ? t("reports.stockInRegister") : "—",
               r.material,
               `${num(r.qty)} ${unitLabel(t, r.unit)}`,
               r.sentTo.length ? r.sentTo.map((s) => `${deptName(deptKey(s))} ${num(s.qty)}`).join(", ") : t("reports.notSentYet"),

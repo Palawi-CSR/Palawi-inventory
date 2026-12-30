@@ -780,7 +780,7 @@
     "monthTotal": "या महिन्यात एकूण मागवलेले दूध",
     "daysOrdered": "दूध आलेले दिवस",
     "perDay": "सरासरी {qty} लि./दिवस",
-    "fromGate": "गेट {ref} मधून",
+    "fromGate": "गेटमधून",
     "inStock": "आज साठ्यात शिल्लक दूध",
     "recordUse": "वापरलेले दूध नोंदवा"
   },
@@ -1006,7 +1006,7 @@
     "new": "नवे",
     "unread": "सूचना, {count} नव्या",
     "types": {
-      "GATE_ARRIVAL": "गेटवर नवे ({gateRef}): {materials}",
+      "GATE_ARRIVAL": "गेटवर नवे ({donor} यांच्याकडून): {materials}",
       "TRANSFER_SENT": "{qty} {unit} {material} {department} कडे पाठवले",
       "TRANSFER_RECEIVED": "{department} ला {qty} {unit} {material} मिळाले",
       "TRANSFER_SHORT": "कमी: {department} ला {sent} पैकी {qty} {unit} {material} मिळाले ({short} {unit} कमी)",
