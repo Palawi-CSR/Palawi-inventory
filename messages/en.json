@@ -84,7 +84,7 @@
   },
   "login": {
     "title": "Log in",
-    "identifier": "Mobile number or email",
+    "identifier": "Email",
     "password": "Password",
     "submit": "Log in",
     "invalid": "Mobile/email or password is incorrect.",
@@ -150,7 +150,7 @@
     "lastLogin": "Last login",
     "never": "Never",
     "created": "User added.",
-    "identifierTaken": "This mobile number or email is already in use.",
+    "identifierTaken": "This email is already in use.",
     "deactivate": "Deactivate",
     "activate": "Activate",
     "cannotDeactivateSelf": "You cannot deactivate yourself.",

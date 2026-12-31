@@ -20,7 +20,7 @@ export async function createUser(_prev: ActionState, formData: FormData): Promis
     return failed(formData, { institutionId: "invalid" });
   }
 
-  if (await identifierTaken(rest.email, rest.phone)) return failed(formData, { phone: "users.identifierTaken" });
+  if (await identifierTaken(rest.email)) return failed(formData, { email: "users.identifierTaken" });
 
   const user = await db.user.create({
     data: {

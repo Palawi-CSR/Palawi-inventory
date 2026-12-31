@@ -16,7 +16,7 @@ export async function createClient(_prev: ActionState, formData: FormData): Prom
   const parsed = clientCreateSchema.safeParse(formToObject(formData));
   if (!parsed.success) return failed(formData, fieldErrors(parsed.error));
   const { client, institution, admin } = parsed.data;
-  if (await identifierTaken(admin.email, admin.phone)) return failed(formData, { "admin.phone": "users.identifierTaken" });
+  if (await identifierTaken(admin.email)) return failed(formData, { "admin.email": "users.identifierTaken" });
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -27,7 +27,6 @@ export async function createClient(_prev: ActionState, formData: FormData): Prom
           clientId: c.id,
           name: admin.name,
           email: admin.email,
-          phone: admin.phone,
           passwordHash: await hashPassword(admin.password),
           role: "ADMIN",
         },

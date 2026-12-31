@@ -23,13 +23,6 @@ const code = str()
   .max(20, "tooLong:20")
   .regex(/^[A-Z0-9-]+$/, "code");
 
-const phone = z
-  .string()
-  .trim()
-  .transform((v) => v.replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, ""))
-  .refine((v) => v === "" || /^[6-9]\d{9}$/.test(v), "phone")
-  .transform((v) => (v === "" ? undefined : v))
-  .optional();
 
 const email = z
   .string()
@@ -55,16 +48,16 @@ export const institutionSchema = z.object({
   address: opt(500),
 });
 
+// Users sign in by email only (2026-12-31), so every user needs one; mobile numbers are no longer taken.
 const userBase = z.object({
   name: req(120),
   email,
-  phone,
   password,
 });
 
-const withIdentifier = <T extends { email?: string; phone?: string }>(v: T, ctx: z.RefinementCtx) => {
-  if (!v.email && !v.phone) {
-    ctx.addIssue({ code: "custom", path: ["phone"], message: "identifierRequired" });
+const withIdentifier = <T extends { email?: string }>(v: T, ctx: z.RefinementCtx) => {
+  if (!v.email) {
+    ctx.addIssue({ code: "custom", path: ["email"], message: "required" });
   }
 };
 

@@ -40,8 +40,7 @@ export function NewClientForm() {
         <fieldset className="grid gap-4 border-t border-primary-100 pt-4 sm:grid-cols-2">
           <legend className="mb-2 font-semibold text-primary-800">{t("clients.firstAdmin")}</legend>
           <TextField name="admin.name" label={t("users.name")} state={state} required />
-          <TextField name="admin.phone" label={t("users.phone")} state={state} inputMode="tel" autoComplete="off" />
-          <TextField name="admin.email" label={t("users.email")} state={state} type="email" autoComplete="off" />
+          <TextField name="admin.email" label={t("users.email")} state={state} type="email" autoComplete="off" required />
           <TextField
             name="admin.password"
             label={t("users.password")}
