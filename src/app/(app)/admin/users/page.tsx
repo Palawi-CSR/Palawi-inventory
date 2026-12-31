@@ -35,7 +35,7 @@ export default async function UsersPage() {
             cells: [
               <span key="n">
                 <span className="block font-medium">{u.name}</span>
-                <span className="block text-sm text-ink-muted">{[u.phone, u.email].filter(Boolean).join(" · ")}</span>
+                <span className="block text-sm text-ink-muted">{u.email ?? "—"}</span>
               </span>,
               t(`roles.${u.role}`),
               u.institution ? localName(u.institution, locale) : t("users.allInstitutions"),

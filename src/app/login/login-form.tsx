@@ -19,7 +19,7 @@ export function LoginForm() {
     <form action={action} className="space-y-4">
       {state.message && <Notice tone="alert">{errorText(state.message)}</Notice>}
       <Field id="identifier" label={t("identifier")}>
-        <Input id="identifier" name="identifier" autoComplete="username" inputMode="email" required />
+        <Input id="identifier" name="identifier" type="email" autoComplete="username" inputMode="email" voice={false} required />
       </Field>
       <Field id="password" label={t("password")}>
         <div className="relative">

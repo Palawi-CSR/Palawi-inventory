@@ -50,7 +50,6 @@ async function main() {
     {
       name: "Palawi Admin",
       email: env("SEED_ADMIN_EMAIL").toLowerCase(),
-      phone: process.env.SEED_ADMIN_PHONE || null,
       password: env("SEED_ADMIN_PASSWORD"),
       role: "ADMIN" as const,
       canManageClients: true,
@@ -59,7 +58,6 @@ async function main() {
     {
       name: "Store User",
       email: env("SEED_STORE_EMAIL").toLowerCase(),
-      phone: process.env.SEED_STORE_PHONE || null,
       password: env("SEED_STORE_PASSWORD"),
       role: "STORE_USER" as const,
       canManageClients: false,

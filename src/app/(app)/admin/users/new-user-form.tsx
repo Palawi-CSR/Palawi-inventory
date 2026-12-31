@@ -22,8 +22,7 @@ export function NewUserForm({ institutions }: { institutions: { id: string; name
       {state.ok && state.message && <Notice>{errorText(state.message)}</Notice>}
       <form action={action} className="grid gap-4 sm:grid-cols-2">
         <TextField name="name" label={t("users.name")} state={state} required />
-        <TextField name="phone" label={t("users.phone")} state={state} inputMode="tel" autoComplete="off" />
-        <TextField name="email" label={`${t("users.email")} (${t("common.optional")})`} state={state} type="email" autoComplete="off" />
+        <TextField name="email" label={t("users.email")} state={state} type="email" autoComplete="off" required />
         <TextField
           name="password"
           label={t("users.password")}

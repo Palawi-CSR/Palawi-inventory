@@ -37,10 +37,10 @@ npm run build && npm start
 
 Seed logins (change the passwords in **Settings** after first login):
 
-| Role | Login (phone or email) | Password |
+| Role | Login (email) | Password |
 |---|---|---|
-| Admin (can also add clients) | `9000000001` / `admin@palawi.org` | `ChangeMe@123` |
-| Store User | `9000000002` / `store@palawi.org` | `ChangeMe@123` |
+| Admin (can also add clients) | `admin@palawi.org` | `ChangeMe@123` |
+| Store User | `store@palawi.org` | `ChangeMe@123` |
 
 To load the gate register, sign in as admin → **Excel import** → upload `Gate Register 1jan26 to 30 Sep26.xlsx` → review → **Import records**.
 

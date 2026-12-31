@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { startSession } from "@/lib/auth";
-import { normalizeMobile } from "@/lib/format";
 import { verifyPassword } from "@/lib/password";
 import { rateLimit, resetRateLimit } from "@/lib/rate-limit";
 import { LOCALE_COOKIE } from "@/lib/session-token";
@@ -20,9 +19,9 @@ export async function login(_prev: ActionState, formData: FormData): Promise<Act
   });
   if (!parsed.success) return { ok: false, message: "login.invalid" };
 
+  // Sign-in is by email only (2026-12-31: no one signs in with a mobile number).
   const raw = parsed.data.identifier.trim();
-  const isEmail = raw.includes("@");
-  const identifier = isEmail ? raw.toLowerCase() : normalizeMobile(raw);
+  const identifier = raw.includes("@") ? raw.toLowerCase() : null;
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 
   const byId = rateLimit(`login:id:${identifier ?? raw}`, 5, WINDOW_MS);
@@ -34,7 +33,7 @@ export async function login(_prev: ActionState, formData: FormData): Promise<Act
 
   const user = identifier
     ? await prisma.user.findFirst({
-        where: { ...(isEmail ? { email: identifier } : { phone: identifier }), active: true, deletedAt: { isSet: false } },
+        where: { email: identifier, active: true, deletedAt: { isSet: false } },
       })
     : null;
 

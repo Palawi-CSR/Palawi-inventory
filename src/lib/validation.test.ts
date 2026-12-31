@@ -12,16 +12,16 @@ test("missing fields are reported as required (translation keys, not library Eng
   for (const msg of Object.values(errors)) assert.match(msg, /^[a-zA-Z.]+(:\d+)?$/);
 });
 
-test("users need a phone or an email; phone is normalised", () => {
+test("users need an email (sign-in is by email only); a mobile number is not taken", () => {
   const base = { name: "Asha", password: "secret123", role: "STORE_USER" };
-  const none = userCreateSchema.safeParse({ ...base, phone: "", email: "" });
+  const none = userCreateSchema.safeParse({ ...base, phone: "9876543210", email: "" });
   assert.equal(none.success, false);
-  assert.equal(fieldErrors(none.error!).phone, "identifierRequired");
+  assert.equal(fieldErrors(none.error!).email, "required");
 
-  const ok = userCreateSchema.safeParse({ ...base, phone: "+91 98765-43210", email: "" });
+  const ok = userCreateSchema.safeParse({ ...base, phone: "9876543210", email: " Asha@Palawi.org " });
   assert.equal(ok.success, true);
-  assert.equal(ok.data!.phone, "9876543210");
-  assert.equal(ok.data!.email, undefined);
+  assert.equal(ok.data!.email, "asha@palawi.org");
+  assert.equal("phone" in ok.data!, false);
 });
 
 test("codes are upper-cased and restricted", () => {
